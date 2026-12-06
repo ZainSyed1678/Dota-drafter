@@ -4,7 +4,8 @@ Computes non-parametric paired bootstrap 95% confidence intervals on metric diff
 (Log Loss, Brier Score, ROC-AUC) between candidate models and the baseline.
 """
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict
+
 import numpy as np
 from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 
@@ -20,11 +21,11 @@ def compute_paired_bootstrap_ci(
 ) -> Dict[str, Any]:
     """
     Compute paired bootstrap difference CI: Delta = Metric(Candidate) - Metric(Baseline).
-    
+
     For Log Loss and Brier Score:
       Delta < 0 indicates Candidate is better than Baseline.
       Statistically significant improvement requires CI upper < 0 (CI excludes zero).
-    
+
     For ROC-AUC:
       Delta > 0 indicates Candidate is better than Baseline.
       Statistically significant improvement requires CI lower > 0 (CI excludes zero).
@@ -32,10 +33,10 @@ def compute_paired_bootstrap_ci(
     y_true = np.asarray(y_true, dtype=np.int32)
     p_base = np.clip(np.asarray(prob_baseline, dtype=np.float64), 1e-7, 1.0 - 1e-7)
     p_cand = np.clip(np.asarray(prob_candidate, dtype=np.float64), 1e-7, 1.0 - 1e-7)
-    
+
     n_samples = len(y_true)
     rng = np.random.RandomState(random_state)
-    
+
     def calc_metric(y, p):
         if metric == "log_loss":
             return log_loss(y, p)

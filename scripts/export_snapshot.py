@@ -42,7 +42,7 @@ def clean_team(x):
 def export_raw_parquet(db_url: str, output_path: Path, batch_size: int = 100000):
     """Stream raw matches from Neon DB using server-side cursor to Parquet."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Connecting to database (READ-ONLY) to export raw snapshot...")
+    print("Connecting to database (READ-ONLY) to export raw snapshot...")
     conn = psycopg2.connect(db_url)
     conn.set_session(readonly=True)
 

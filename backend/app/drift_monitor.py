@@ -9,7 +9,8 @@ Tracks rolling prediction-vs-outcome pairs, computing:
 """
 
 from collections import deque
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Any, Dict
+
 import numpy as np
 
 

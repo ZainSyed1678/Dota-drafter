@@ -6,13 +6,12 @@ Computes paired bootstrap 95% CIs against the full combiner to quantify marginal
 Outputs reports/<run_id>.json and reports/ablation.md.
 """
 
-import argparse
 import datetime
 import json
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import numpy as np
 import pandas as pd
@@ -263,8 +262,8 @@ def run_ablation(
     md_path = rep_dir / "ablation.md"
     md_content = f"""# Combiner Feature Ablation Report (1.4M Dataset)
 
-**Date**: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}  
-**Dataset**: 1,475,139 matches (Train: 70%, Val: 15%, Test: 15%)  
+**Date**: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}\
+**Dataset**: 1,475,139 matches (Train: 70%, Val: 15%, Test: 15%)\
 **Bootstrap Iterations**: 1,000 paired resamples (95% Confidence Interval)
 
 ## Ablation Results Summary
@@ -272,7 +271,6 @@ def run_ablation(
 | Model Configuration | Log Loss | ROC-AUC | Brier Score | ECE | $\\Delta$ Log Loss vs Full | 95% Bootstrap CI | Significant Deficit? |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 """
-    full_ll = results["full_combiner"]["metrics"]["log_loss"]
     for name, data in results.items():
         m = data["metrics"]
         if name == "full_combiner":
@@ -291,7 +289,7 @@ def run_ablation(
     with open(md_path, 'w') as f:
         f.write(md_content)
 
-    print(f"\nAblation reports saved to:")
+    print("\nAblation reports saved to:")
     print(f"  JSON: {json_path}")
     print(f"  Markdown: {md_path}")
     return ablation_report

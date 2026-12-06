@@ -4,12 +4,10 @@ Trains gradient boosted decision trees on realistic partial draft states (0-9 re
 with explicit mask channels and draft progress indicators.
 """
 
-import argparse
 import datetime
 import json
 import pickle
 import sys
-import time
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -97,7 +95,6 @@ def train_masked_model(
     print("=" * 70)
     print(f"Dota 2 Drafter - Training Masked-Draft LightGBM Model ({output_version})")
     print("=" * 70)
-    t0 = time.time()
     rng = np.random.RandomState(random_state)
 
     path = PROJECT_ROOT / parquet_path

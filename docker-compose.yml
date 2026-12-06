@@ -11,7 +11,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./model:/app/model:ro
+      - ./backend/model:/app/model:ro
     environment:
       - PYTHONUNBUFFERED=1
       - MODEL_DIR=/app/model

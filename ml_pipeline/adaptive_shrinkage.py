@@ -4,7 +4,8 @@ Implements pair-level adaptive shrinkage where the shrinkage strength k
 is dynamically scaled by pair sample density and empirical variance.
 """
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Tuple
+
 import numpy as np
 
 
@@ -18,11 +19,11 @@ def compute_adaptive_matchup_shrinkage(
 ) -> Tuple[Dict[Tuple[int, int], float], Dict[Tuple[int, int], float]]:
     """
     Compute adaptive shrinkage for hero matchups.
-    
+
     Pairs with very large sample sizes (e.g. n > 1000 in 1.4M dataset)
     get reduced shrinkage (trusting empirical data), while sparse pairs
     receive strong regularization towards the hero baseline prior.
-    
+
     Returns:
         shrunk_matrix: dict of (h1, h2) -> winrate
         effective_k_matrix: dict of (h1, h2) -> effective_k
@@ -41,7 +42,7 @@ def compute_adaptive_matchup_shrinkage(
         # Adaptive pseudo-count k: scaled down for dense pairs, bounded at [2.0, base_k * 2.0]
         density_ratio = median_games / (g + median_games)
         k_pair = float(np.clip(base_k * (density_ratio ** gamma), 2.0, base_k * 2.5))
-        
+
         shrunk[pair] = float((w + k_pair * prior) / (g + k_pair))
         effective_k[pair] = k_pair
 
@@ -67,7 +68,7 @@ def compute_adaptive_synergy_shrinkage(
         w = synergy_wins.get(pair, 0.0)
         density_ratio = median_games / (g + median_games)
         k_pair = float(np.clip(base_k * (density_ratio ** gamma), 2.0, base_k * 2.5))
-        
+
         shrunk[pair] = float((w + k_pair * 0.50) / (g + k_pair))
         effective_k[pair] = k_pair
 

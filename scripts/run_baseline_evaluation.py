@@ -7,7 +7,6 @@ on the clean Parquet snapshot and records baseline metrics to reports/baseline.j
 import ast
 import datetime
 import json
-import os
 import sys
 import time
 from collections import defaultdict

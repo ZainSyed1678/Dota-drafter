@@ -6,10 +6,9 @@ MMR (if available), and reveal depth (0-9 heroes revealed).
 """
 
 import ast
-import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -102,7 +101,7 @@ class WalkForwardHarness:
         for i in range(self.n_folds):
             train_end = step * (i + 2)
             val_end = train_end + step
-            
+
             f_train = self.eval_df.iloc[:train_end].copy().reset_index(drop=True)
             f_val = self.eval_df.iloc[train_end:val_end].copy().reset_index(drop=True)
             # Use holdout_df as final test reference for fold evaluation

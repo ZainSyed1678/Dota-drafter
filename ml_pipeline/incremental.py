@@ -5,8 +5,7 @@ allowing new matches to be ingested without scanning the entire 1.4M dataset.
 Periodically verifies incremental counts against full recomputation to numerical tolerance (<1e-6).
 """
 
-from typing import Dict, List, Tuple, Any, Optional
-import numpy as np
+from typing import Any, Dict, List, Tuple
 
 
 class DraftCountAccumulator:
@@ -81,7 +80,6 @@ class DraftCountAccumulator:
             w = self.hero_wins.get(h, 0.0)
             hero_winrate[h] = (w + k_hero * 0.50) / (g + k_hero) if (g + k_hero) > 0 else 0.50
 
-        global_prior = float(np.mean(list(hero_winrate.values()))) if hero_winrate else 0.50
 
         shrunk_matchup = {}
         for pair, g in self.matchup_games.items():

@@ -1,19 +1,37 @@
 import json
 import os
 import pickle
+import tarfile
+import tempfile
+import urllib.request
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import settings
 from app.logger import get_logger
 
-try:
-    import torch
-    HAS_TORCH = True
-except ImportError:
-    HAS_TORCH = False
-
 log = get_logger("dota-api.model-loader")
+
+
+def download_release(version: str, base_dir: str) -> str:
+    """Fetch model-<version>/<version>.tar.gz from GitHub Releases into base_dir/version."""
+    url = f"https://github.com/{settings.MODEL_RELEASE_REPO}/releases/download/model-{version}/{version}.tar.gz"
+    target = os.path.join(base_dir, version)
+    log.info(f"Downloading model {version} from {url}")
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = os.path.join(tmp, "model.tar.gz")
+        urllib.request.urlretrieve(url, archive)
+        staging = os.path.join(tmp, version)
+        with tarfile.open(archive) as tar:
+            members = tar.getmembers()
+            for m in members:  # plain files/dirs inside the archive only (no links, no ../ or absolute paths)
+                name = os.path.normpath(m.name)
+                if not (m.isfile() or m.isdir()) or os.path.isabs(name) or name.startswith(".."):
+                    raise RuntimeError(f"unsafe entry in model archive: {m.name}")
+            tar.extractall(staging, members=members)
+        os.makedirs(base_dir, exist_ok=True)
+        os.replace(staging, target)
+    return target
 
 
 def feature_layout(model: Any, n_heroes: int) -> Optional[str]:
@@ -56,7 +74,6 @@ class ModelStore:
         }
         self.ml_model: Any = None
         self.feature_layout: Optional[str] = None
-        self.embedding_model: Any = None
         self.hero_role_distributions: Dict[int, Dict[str, float]] = {}
         self.role_matchup_matrix: Dict[Tuple[int, int, str, str], float] = {}
         self.id_to_name: Dict[int, str] = {}
@@ -78,9 +95,15 @@ class ModelStore:
         target_dir = base_dir
 
         if version:
-            cand = os.path.join(base_dir, version)
-            if os.path.isdir(cand):
-                target_dir = cand
+            target_dir = os.path.join(base_dir, version)
+            if not os.path.isdir(target_dir):
+                try:
+                    download_release(version, base_dir)
+                except Exception as e:
+                    # Keep whatever model is already loaded
+                    log.error(f"Model {version} not on disk and download failed: {e}")
+                    self.metadata["error"] = f"model {version} unavailable: {e}"
+                    return False
         elif os.path.isdir(base_dir):
             subdirs = [
                 d for d in os.listdir(base_dir)
@@ -131,31 +154,6 @@ class ModelStore:
             if new_weights.get("is_masked") and new_layout == "full":
                 raise RuntimeError("combiner_weights.pkl says masked, but model.pkl has the full layout")
 
-            # Optional hero embedding model (CPU PyTorch / TorchScript)
-            new_embedding_model = None
-            if HAS_TORCH:
-                traced_path = os.path.join(target_dir, "embedding_model_traced.pt")
-                weights_path = os.path.join(target_dir, "embedding_model.pt")
-                if os.path.exists(traced_path):
-                    try:
-                        new_embedding_model = torch.jit.load(traced_path, map_location="cpu")
-                        new_embedding_model.eval()
-                        log.info(f"Loaded TorchScript embedding model from {traced_path}")
-                    except Exception as e:
-                        log.warning(f"Could not load TorchScript embedding model: {e}")
-                        new_embedding_model = None
-                elif os.path.exists(weights_path):
-                    try:
-                        from ml_pipeline.embedding_model import HeroEmbeddingDeepSet
-                        emb_net = HeroEmbeddingDeepSet(num_heroes=len(new_hero_map), embedding_dim=32)
-                        emb_net.load_state_dict(torch.load(weights_path, map_location="cpu"))
-                        emb_net.eval()
-                        new_embedding_model = emb_net
-                        log.info(f"Loaded PyTorch embedding model from {weights_path}")
-                    except Exception as e:
-                        log.warning(f"Could not load PyTorch embedding model: {e}")
-                        new_embedding_model = None
-
             # Metadata.json
             meta_path = os.path.join(target_dir, "metadata.json")
             if not os.path.exists(meta_path):
@@ -189,7 +187,6 @@ class ModelStore:
             self.hero_roles = new_roles
             self.ml_model = new_ml_model
             self.feature_layout = new_layout
-            self.embedding_model = new_embedding_model
             self.hero_role_distributions = new_role_dists
             self.role_matchup_matrix = new_role_matchup
             self.hero_avg_matchup = new_avg
@@ -237,4 +234,4 @@ class ModelStore:
 
 
 store = ModelStore()
-store.load()
+store.load(settings.MODEL_VERSION)

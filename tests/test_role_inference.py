@@ -1,19 +1,14 @@
 """Tests for data-driven role inference and role contamination regression."""
 
-import sys
 import json
-import pickle
+import sys
 from pathlib import Path
+
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from ml_pipeline.role_inference import (
-    load_static_taxonomy,
-    build_hero_role_priors,
-    assign_team_roles,
-    ROLES
-)
+from ml_pipeline.role_inference import ROLES, assign_team_roles, build_hero_role_priors, load_static_taxonomy
 
 
 def test_static_taxonomy_priors_normalization():

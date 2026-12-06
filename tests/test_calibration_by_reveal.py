@@ -2,17 +2,14 @@
 Unit tests verifying model calibration by draft reveal depth (0 to 10 heroes revealed).
 """
 
+import json
 import sys
 from pathlib import Path
-import json
-import numpy as np
-import pytest
 
 root_path = Path(__file__).resolve().parent.parent
 if str(root_path) not in sys.path:
     sys.path.insert(0, str(root_path))
 
-from ml_pipeline.metrics import compute_all_metrics
 
 
 def test_reveal_count_calibration_monotonicity():

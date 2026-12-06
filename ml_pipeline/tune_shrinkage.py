@@ -8,7 +8,6 @@ Grid searches over validation fold to find optimal hyper-parameters:
 Tunes matrices separately (not sharing one k).
 """
 
-import argparse
 import datetime
 import json
 import sys
@@ -27,7 +26,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from ml_pipeline.harness import WalkForwardHarness
-from scripts.run_baseline_evaluation import clean_team_list, extract_score_components
+from scripts.run_baseline_evaluation import extract_score_components
 
 
 def compute_weighted_counts(

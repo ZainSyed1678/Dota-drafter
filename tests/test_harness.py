@@ -4,9 +4,8 @@ Unit tests for walk-forward evaluation harness.
 
 import sys
 from pathlib import Path
-import numpy as np
+
 import pandas as pd
-import pytest
 
 root_path = Path(__file__).resolve().parent.parent
 if str(root_path) not in sys.path:

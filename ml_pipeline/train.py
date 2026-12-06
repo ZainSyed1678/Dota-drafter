@@ -415,7 +415,7 @@ def train_pipeline(
         }
     }
 
-    for target_dir in [ver_dir, root_dir]:
+    for target_dir in [ver_dir]:  # versioned folder only; the loader picks the newest
         with open(target_dir / "model.pkl", "wb") as f: pickle.dump(lgb_model, f)
         with open(target_dir / "hero_map.pkl", "wb") as f: pickle.dump(hero_map, f)
         with open(target_dir / "roles.pkl", "wb") as f: pickle.dump(hero_roles, f)

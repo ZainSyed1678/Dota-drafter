@@ -5,11 +5,12 @@ Falls back to static taxonomy when sample size < 50.
 Builds role-conditioned matchup matrices for core matchups (pos 1 vs pos 3, pos 2 vs pos 2).
 """
 
-import sys
 import json
 import pickle
+import sys
 from pathlib import Path
-from typing import Dict, List, Tuple, Any
+from typing import Dict, List, Tuple
+
 import numpy as np
 import pandas as pd
 from scipy.optimize import linear_sum_assignment
@@ -41,7 +42,7 @@ PRIMARY_ARCHETYPES = {
 }
 
 
-def load_static_taxonomy(roles_pkl_path: str = "backend/model/roles.pkl") -> Dict[int, List[str]]:
+def load_static_taxonomy(roles_pkl_path: str = "backend/model/v2026.11.15-masked/roles.pkl") -> Dict[int, List[str]]:
     """Load baseline static taxonomy."""
     with open(roles_pkl_path, "rb") as f:
         return pickle.load(f)
@@ -95,7 +96,7 @@ def assign_team_roles(team_heroes: List[int], priors: Dict[int, Dict[str, float]
 
 def infer_role_distributions(
     parquet_path: str = "data/snapshots/matches_clean.parquet",
-    roles_pkl_path: str = "backend/model/roles.pkl",
+    roles_pkl_path: str = "backend/model/v2026.11.15-masked/roles.pkl",
     train_ratio: float = 0.70,
     min_samples: int = 50,
     max_matches: int = 400000

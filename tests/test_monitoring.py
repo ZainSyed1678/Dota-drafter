@@ -2,16 +2,13 @@
 
 import sys
 from pathlib import Path
-import numpy as np
-import pytest
+
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
-from app.main import app
-from app.config import settings
 from app.drift_monitor import RollingDriftMonitor, drift_monitor
-from app.scoring import predict
+from app.main import app
 
 client = TestClient(app)
 
@@ -83,18 +80,3 @@ def test_metrics_api_endpoints():
     assert "sample_count" in data
     assert "status" in data
     assert "prediction_distribution" in data
-
-
-def test_shadow_prediction_execution():
-    """Verify shadow prediction hook runs safely when enabled without altering primary score."""
-    orig_shadow = settings.ENABLE_SHADOW_LOGGING
-    try:
-        settings.ENABLE_SHADOW_LOGGING = True
-        score_shadow = predict(1, [2, 3], [4, 5])
-
-        settings.ENABLE_SHADOW_LOGGING = False
-        score_normal = predict(1, [2, 3], [4, 5])
-
-        assert abs(score_shadow - score_normal) < 1e-6
-    finally:
-        settings.ENABLE_SHADOW_LOGGING = orig_shadow

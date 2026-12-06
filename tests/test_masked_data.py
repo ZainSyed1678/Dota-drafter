@@ -4,17 +4,14 @@ Unit tests for masked draft generator and feature construction.
 
 import sys
 from pathlib import Path
+
 import numpy as np
-import pytest
 
 root_path = Path(__file__).resolve().parent.parent
 if str(root_path) not in sys.path:
     sys.path.insert(0, str(root_path))
 
-from ml_pipeline.masked_data import (
-    build_masked_feature_vector,
-    generate_masked_draft_sample
-)
+from ml_pipeline.masked_data import build_masked_feature_vector, generate_masked_draft_sample
 
 
 def test_masked_draft_sample_bounds():

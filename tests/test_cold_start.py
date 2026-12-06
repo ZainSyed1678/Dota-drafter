@@ -4,6 +4,7 @@ import datetime
 import math
 import sys
 from pathlib import Path
+
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -11,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from ml_pipeline.cold_start import (
     compute_cold_start_prior_blend,
     compute_patch_aware_weight,
-    get_recommended_retrain_cadence
+    get_recommended_retrain_cadence,
 )
 
 

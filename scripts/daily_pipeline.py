@@ -3,7 +3,7 @@ Daily Pipeline Coordinator for Dota 2 Drafter.
 Automates:
 1. Rate-limited match collection from OpenDota into Neon PostgreSQL (until daily API exhaustion).
 2. Training updated LightGBM + Bayesian shrinkage model weights on up to 100,000 matches.
-3. Synchronizing model weights to backend/model/ and root model/.
+3. Writing model weights to backend/model/<version>/.
 4. Triggering hot-reload on the running Render web service.
 5. Sending Telegram completion alerts to the bot owner.
 """

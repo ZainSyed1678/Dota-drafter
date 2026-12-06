@@ -4,8 +4,6 @@ Unit tests for shrinkage tuning functions.
 
 import sys
 from pathlib import Path
-import numpy as np
-import pytest
 
 root_path = Path(__file__).resolve().parent.parent
 if str(root_path) not in sys.path:

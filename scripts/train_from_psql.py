@@ -1,7 +1,6 @@
 import argparse
 import datetime
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -96,19 +95,6 @@ def train_from_postgres(patch: str = "7.35f", max_samples: int = 100000, version
 
     print(f"Model training SUCCESS for version {version}!")
     print("\n".join(result.stdout.split("\n")[-10:]))
-
-    # Sync to root model directory for Docker Compose mounts
-    root_model_dir = Path("model")
-    if root_model_dir.exists():
-        version_dir = backend_model_dir / version
-        if version_dir.exists():
-            shutil.copytree(version_dir, root_model_dir / version, dirs_exist_ok=True)
-        for fname in ["model.pkl", "matchup.pkl", "synergy.pkl", "roles.pkl", "hero_winrate.pkl",
-                      "hero_avg_matchup.pkl", "combiner_weights.pkl", "matchup_samples.pkl",
-                      "synergy_samples.pkl", "metadata.json"]:
-            src = backend_model_dir / fname
-            if src.exists():
-                shutil.copy2(src, root_model_dir / fname)
 
     # Clean up temporary query CSV to preserve space
     try:

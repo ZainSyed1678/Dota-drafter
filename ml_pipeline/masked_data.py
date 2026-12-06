@@ -4,9 +4,9 @@ Generates realistic mid-draft states with random hero masking (0-9 revealed hero
 and explicit mask state indicators.
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List
+
 import numpy as np
-import pandas as pd
 
 
 def generate_masked_draft_sample(

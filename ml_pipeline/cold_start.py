@@ -13,12 +13,11 @@
    Configurable burst schedule (e.g. daily for first 3 days after patch drop, then every 3 days).
 """
 
-import sys
-import math
 import datetime
+import math
+import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Any
-import numpy as np
+from typing import Any, Dict, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

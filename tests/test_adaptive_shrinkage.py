@@ -4,16 +4,12 @@ Unit tests for adaptive shrinkage calculations.
 
 import sys
 from pathlib import Path
-import pytest
 
 root_path = Path(__file__).resolve().parent.parent
 if str(root_path) not in sys.path:
     sys.path.insert(0, str(root_path))
 
-from ml_pipeline.adaptive_shrinkage import (
-    compute_adaptive_matchup_shrinkage,
-    compute_adaptive_synergy_shrinkage
-)
+from ml_pipeline.adaptive_shrinkage import compute_adaptive_matchup_shrinkage
 
 
 def test_adaptive_shrinkage_behavior():
