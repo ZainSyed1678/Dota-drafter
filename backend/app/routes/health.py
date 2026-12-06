@@ -120,8 +120,9 @@ def database_stats():
 
 @router.post("/model/reload")
 def model_reload(version: Optional[str] = None, x_admin_key: Optional[str] = Header(None)):
-    if settings.ADMIN_API_KEY and x_admin_key != settings.ADMIN_API_KEY:
-        raise HTTPException(status_code=403, detail="Unauthorized: invalid admin key")
+    # No key configured means reload is disabled, not open to anyone
+    if not settings.ADMIN_API_KEY or x_admin_key != settings.ADMIN_API_KEY:
+        raise HTTPException(status_code=403, detail="Unauthorized: invalid or unconfigured admin key")
 
     success = store.load(version=version)
     if success:

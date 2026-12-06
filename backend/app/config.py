@@ -11,8 +11,9 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
 
     MODEL_DIR: str = os.path.join(os.path.dirname(os.path.dirname(__file__)), "model")
-    # Pin a model version; if it is not in MODEL_DIR it is downloaded from the GitHub
-    # release tagged model-<version> (asset <version>.tar.gz). Unset = newest folder on disk.
+    # Model to load at startup. A version not in MODEL_DIR is downloaded from the GitHub
+    # release tagged model-<version> (asset model.tar.gz). "latest" = newest release, falling
+    # back to disk if GitHub is unreachable. Unset = newest folder on disk.
     MODEL_VERSION: Optional[str] = None
     MODEL_RELEASE_REPO: str = "ZainSyed1678/Dota-drafter"
     DATABASE_URL: Optional[str] = None

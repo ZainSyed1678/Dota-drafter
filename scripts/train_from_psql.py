@@ -19,7 +19,7 @@ if str(scripts_dir) not in sys.path:
     sys.path.insert(0, str(scripts_dir))
 
 
-def train_from_postgres(patch: str = "7.35f", max_samples: int = 100000, version: str = None) -> bool:
+def train_from_postgres(patch: str, max_samples: int = 100000, version: str = None) -> bool:
     if not version:
         date_str = datetime.datetime.now().strftime("%Y.%m.%d")
         version = f"v{date_str}"
@@ -39,7 +39,7 @@ def train_from_postgres(patch: str = "7.35f", max_samples: int = 100000, version
 
     # Check match counts for patch and total in DB
     with conn.cursor() as cur:
-        cur.execute("SELECT COUNT(*) FROM matches WHERE patch_version = %s;", (patch,))
+        cur.execute("SELECT COUNT(*) FROM matches WHERE COALESCE(patch_true, patch_version) = %s;", (patch,))
         patch_count = cur.fetchone()[0]
         cur.execute("SELECT COUNT(*) FROM matches;")
         total_matches = cur.fetchone()[0]
@@ -56,7 +56,8 @@ def train_from_postgres(patch: str = "7.35f", max_samples: int = 100000, version
     query = f"""
         SELECT match_id, radiant_win, radiant_team, dire_team, patch_version
         FROM (
-            SELECT match_id, radiant_win, radiant_team, dire_team, patch_version
+            -- patch_true is the corrected label (scripts/relabel_patches.py); patch_version is kept as collected
+            SELECT match_id, radiant_win, radiant_team, dire_team, COALESCE(patch_true, patch_version) AS patch_version
             FROM matches
             ORDER BY match_id DESC
             LIMIT {query_limit}
@@ -107,7 +108,7 @@ def train_from_postgres(patch: str = "7.35f", max_samples: int = 100000, version
 
 def main():
     parser = argparse.ArgumentParser(description="Train Dota 2 Drafter model from PostgreSQL")
-    parser.add_argument("--patch", type=str, default="7.35f", help="Patch version (default: 7.35f)")
+    parser.add_argument("--patch", type=str, required=True, help="Current patch, e.g. 7.42")
     parser.add_argument("--max-samples", type=int, default=100000, help="Max matches to use for training (default: 100000)")
     parser.add_argument("--version", type=str, default=None, help="Version string for model (e.g. v2.3.0)")
     args = parser.parse_args()

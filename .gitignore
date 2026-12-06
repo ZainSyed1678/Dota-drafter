@@ -50,3 +50,7 @@ Thumbs.db
 *.log
 graphify-out/
 brag-output/
+
+# Trained models are published as GitHub releases; only the default model is kept in git
+backend/model/*/
+!backend/model/v2026.11.15-masked/

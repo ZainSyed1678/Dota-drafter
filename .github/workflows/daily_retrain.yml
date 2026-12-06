@@ -2,23 +2,25 @@ name: Match Collection & Retrain Pipeline
 
 on:
   schedule:
-    # Run every 3 days at 02:00 UTC
+    # Every 3 days at 02:00 UTC (schedules only run from the default branch)
     - cron: '0 2 */3 * *'
-  workflow_dispatch: # Allows manual trigger anytime from GitHub UI
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write  # create the model release
+
+concurrency:
+  group: retrain
+  cancel-in-progress: false
 
 jobs:
-  daily-retrain:
-    name: Collect Matches & Retrain Model
+  retrain:
+    name: Collect Matches, Retrain, Publish Model
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -31,34 +33,44 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run Daily Collection & Retraining Pipeline
+      - name: Pick model version
+        run: echo "VERSION=v$(date -u +%Y.%m.%d-%H%M)" >> "$GITHUB_ENV"
+
+      - name: Collect matches and retrain
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          BACKEND_URL: https://dota-drafter-api.onrender.com
-          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+          OPENDOTA_API_KEY: ${{ secrets.OPENDOTA_API_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          OPENDOTA_API_KEY: ${{ secrets.OPENDOTA_API_KEY }}
+          BACKEND_URL: ''  # reload happens below, after the release exists
         run: |
-          python scripts/daily_pipeline.py --patch 7.35f --max-calls 1500 --max-samples 100000 --exhaust-api
+          # --patch defaults to auto: latest patch from OpenDota, fails instead of guessing
+          python scripts/daily_pipeline.py --version "$VERSION" --max-calls 1500 --max-samples 100000 --exhaust-api
 
-      - name: Commit and Push Updated Model Weights
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add backend/model/ model/
-          if git diff --staged --quiet; then
-            echo "No model changes detected to commit."
-          else
-            VERSION=$(date +%Y.%m.%d)
-            git commit -m "chore(model): automated retrain v${VERSION}"
-            git push origin main
-          fi
-
-      - name: Trigger Render Deploy Hook (Optional)
-        if: env.RENDER_DEPLOY_HOOK != ''
+      - name: Publish model as a GitHub release
         env:
-          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "Pinging Render Deploy Hook to guarantee deployment..."
-          curl -s -X POST "$RENDER_DEPLOY_HOOK" || true
+          MODEL_DIR="backend/model/$VERSION"
+          test -f "$MODEL_DIR/model.pkl" || { echo "::error::$MODEL_DIR/model.pkl not produced"; exit 1; }
+          tar -czf model.tar.gz -C "$MODEL_DIR" .
+          python -c "import json,sys; m=json.load(open(sys.argv[1])); f=m.get('data_freshness',{}); print('Patch:', f.get('latest_patch'), '| Matches:', f.get('match_count'), '| Test metrics:', json.dumps(m.get('test_metrics')))" "$MODEL_DIR/metadata.json" > notes.txt
+          gh release create "model-$VERSION" model.tar.gz --title "Model $VERSION" --notes-file notes.txt --latest
+
+      - name: Reload the live API
+        env:
+          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+        run: |
+          if [ -z "$ADMIN_API_KEY" ]; then
+            echo "::warning::ADMIN_API_KEY secret not set; the API picks up the release on its next restart"
+            exit 0
+          fi
+          # Wake the free instance first (~45 s cold start), then reload
+          curl -s -o /dev/null --max-time 90 https://dota-drafter-api.onrender.com/health || true
+          STATUS=$(curl -s -o reload.json -w "%{http_code}" --max-time 90 -X POST \
+            -H "x-admin-key: $ADMIN_API_KEY" \
+            "https://dota-drafter-api.onrender.com/model/reload?version=$VERSION" || true)
+          echo "Reload HTTP $STATUS"
+          if [ "$STATUS" != "200" ]; then
+            echo "::warning::Live reload failed (HTTP $STATUS); the API picks up the release on its next restart"
+          fi

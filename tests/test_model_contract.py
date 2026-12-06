@@ -60,9 +60,14 @@ def test_download_release_extracts_into_version_dir(tmp_path, monkeypatch):
         Path(dest).write_bytes(archive.read_bytes())
     monkeypatch.setattr(model_loader.urllib.request, "urlretrieve", fake_retrieve)
 
-    target = download_release("v9", str(tmp_path / "models"))
-    assert urls[0].endswith("/releases/download/model-v9/v9.tar.gz")
-    assert (Path(target) / "metadata.json").read_text() == '{"version": "v9"}'
+    assert download_release("v9", str(tmp_path / "models")) == "v9"
+    assert urls[0].endswith("/releases/download/model-v9/model.tar.gz")
+    assert (tmp_path / "models" / "v9" / "metadata.json").read_text() == '{"version": "v9"}'
+
+    # "latest" uses the redirect link and takes its folder name from metadata.json
+    assert download_release("latest", str(tmp_path / "latest_models")) == "v9"
+    assert urls[1].endswith("/releases/latest/download/model.tar.gz")
+    assert (tmp_path / "latest_models" / "v9" / "metadata.json").exists()
 
 
 def test_missing_version_keeps_current_model(monkeypatch):
@@ -86,3 +91,11 @@ def test_download_release_rejects_path_traversal(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="unsafe entry"):
         download_release("v9", str(tmp_path / "models"))
     assert not (tmp_path / "escaped.txt").exists()
+
+
+def test_latest_falls_back_to_disk_when_offline(monkeypatch):
+    def offline(url, dest):
+        raise OSError("offline")
+    monkeypatch.setattr(model_loader.urllib.request, "urlretrieve", offline)
+    assert store.load(version="latest") is True
+    assert store.metadata["status"] == "ready"

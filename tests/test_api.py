@@ -259,3 +259,11 @@ def test_suggest_empty_draft_does_not_crash():
     for body in [{}, {"enemy": [], "team": ["Crystal Maiden"]}]:
         res = client.post("/suggest", json=body)
         assert res.status_code == 200, res.text
+
+
+def test_model_reload_refuses_without_configured_key(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "ADMIN_API_KEY", None)
+    assert client.post("/model/reload").status_code == 403
+    monkeypatch.setattr(settings, "ADMIN_API_KEY", "s3cret")
+    assert client.post("/model/reload", headers={"x-admin-key": "wrong"}).status_code == 403

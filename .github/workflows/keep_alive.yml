@@ -2,22 +2,26 @@ name: Keep Alive Ping (24/7 Bot & Backend Uptime)
 
 on:
   schedule:
-    # Runs every 12 minutes to prevent Render free-tier from sleeping (15-min timeout)
+    # GitHub runs frequent schedules late or skips them (observed: every 4-9 h), so this
+    # alone cannot keep a Render free instance awake. Pair it with an external pinger.
     - cron: '*/12 * * * *'
-  workflow_dispatch: # Allows manual trigger from GitHub UI anytime
+  workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - name: Ping Render Backend & Telegram Bot
+      - name: Ping Render backend
         run: |
-          echo "Sending keep-alive pulse to Render..."
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 https://dota-drafter-api.onrender.com/health)
-          echo "Pulse status code: $STATUS"
-          if [ "$STATUS" -eq 200 ]; then
-            echo "SUCCESS: Render backend and Telegram supervisor bot are awake and running 24/7!"
-          else
-            echo "WARNING: Received status $STATUS. Retrying root endpoint..."
-            curl -s --max-time 30 https://dota-drafter-api.onrender.com/ || true
-          fi
+          # A cold start on Render free takes ~45 s, so allow 90 s per attempt.
+          for attempt in 1 2 3; do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 https://dota-drafter-api.onrender.com/health || true)
+            echo "Attempt $attempt: HTTP ${STATUS:-none}"
+            if [ "$STATUS" = "200" ]; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Backend did not return 200 in 3 attempts"
+          exit 1

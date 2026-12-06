@@ -433,7 +433,7 @@ def train_pipeline(
     if src_meta.exists():
         shutil.copy2(src_meta, ver_dir / "heroes_metadata.json")
 
-    print(f"Successfully saved versioned model to {ver_dir} and synced to {root_dir}")
+    print(f"Successfully saved versioned model to {ver_dir}")
     return comb_weights, metadata
 
 

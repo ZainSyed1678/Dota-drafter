@@ -14,14 +14,19 @@ log = get_logger("dota-api.model-loader")
 
 
 def download_release(version: str, base_dir: str) -> str:
-    """Fetch model-<version>/<version>.tar.gz from GitHub Releases into base_dir/version."""
-    url = f"https://github.com/{settings.MODEL_RELEASE_REPO}/releases/download/model-{version}/{version}.tar.gz"
-    target = os.path.join(base_dir, version)
+    """Fetch a model release into base_dir/<version> and return the version.
+
+    Each release (tag model-<version>) carries one asset, model.tar.gz, with the model
+    files at its root. version="latest" uses GitHub's latest-release link (no API call,
+    so no rate limit) and reads the real version from the archive's metadata.json.
+    """
+    path = "latest/download" if version == "latest" else f"download/model-{version}"
+    url = f"https://github.com/{settings.MODEL_RELEASE_REPO}/releases/{path}/model.tar.gz"
     log.info(f"Downloading model {version} from {url}")
     with tempfile.TemporaryDirectory() as tmp:
         archive = os.path.join(tmp, "model.tar.gz")
         urllib.request.urlretrieve(url, archive)
-        staging = os.path.join(tmp, version)
+        staging = os.path.join(tmp, "staging")
         with tarfile.open(archive) as tar:
             members = tar.getmembers()
             for m in members:  # plain files/dirs inside the archive only (no links, no ../ or absolute paths)
@@ -29,9 +34,14 @@ def download_release(version: str, base_dir: str) -> str:
                 if not (m.isfile() or m.isdir()) or os.path.isabs(name) or name.startswith(".."):
                     raise RuntimeError(f"unsafe entry in model archive: {m.name}")
             tar.extractall(staging, members=members)
-        os.makedirs(base_dir, exist_ok=True)
-        os.replace(staging, target)
-    return target
+        if version == "latest":
+            with open(os.path.join(staging, "metadata.json"), encoding="utf-8") as f:
+                version = json.load(f)["version"]
+        target = os.path.join(base_dir, version)
+        if not os.path.isdir(target):
+            os.makedirs(base_dir, exist_ok=True)
+            os.replace(staging, target)
+    return version
 
 
 def feature_layout(model: Any, n_heroes: int) -> Optional[str]:
@@ -93,6 +103,14 @@ class ModelStore:
     def load(self, version: Optional[str] = None) -> bool:
         base_dir = settings.MODEL_DIR
         target_dir = base_dir
+
+        if version == "latest":
+            try:
+                version = download_release("latest", base_dir)
+            except Exception as e:
+                # No release reachable: fall back to the newest model on disk
+                log.warning(f"Could not fetch latest model release ({e}); using newest model on disk")
+                version = None
 
         if version:
             target_dir = os.path.join(base_dir, version)
