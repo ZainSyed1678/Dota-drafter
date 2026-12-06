@@ -252,3 +252,10 @@ def test_missing_role_explanation_four_allies():
 
 
 
+
+
+def test_suggest_empty_draft_does_not_crash():
+    # Regression: main's build_reasons_and_details raised UnboundLocalError (500) on an empty draft (2026-12-06)
+    for body in [{}, {"enemy": [], "team": ["Crystal Maiden"]}]:
+        res = client.post("/suggest", json=body)
+        assert res.status_code == 200, res.text
