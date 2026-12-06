@@ -22,8 +22,11 @@ def root():
 
 
 @router.get("/health")
-def health():
+def health(response: Response):
     ready = store.metadata.get("status") == "ready"
+    if not ready:
+        # 503 so a deploy health check fails instead of serving without a model
+        response.status_code = 503
     return {
         "status": "ok" if ready else store.metadata.get("status", "unknown"),
         "heroes": len(store.hero_map),

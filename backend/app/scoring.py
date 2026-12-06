@@ -213,13 +213,8 @@ def compute_model_win_prob(candidate_id: int, enemy_ids: List[int], ally_ids: Li
         n_d = len(enemy_ids)
         total_rev = n_r + n_d
 
-        # Check if active model expects masked partial-draft features (num_heroes + 7)
-        is_masked = (
-            store.combiner_weights.get("is_masked", False)
-            or (hasattr(store.ml_model, "num_feature") and store.ml_model.num_feature() == num_heroes + 7)
-        )
-
-        if is_masked:
+        # Layout was validated against model.pkl at load time (model_loader.feature_layout)
+        if store.feature_layout == "masked":
             state_indicators = np.array([
                 n_r / 5.0,
                 n_d / 5.0,
@@ -243,7 +238,7 @@ def compute_model_win_prob(candidate_id: int, enemy_ids: List[int], ally_ids: Li
             return float(pred)
         return 0.50
     except Exception as e:
-        log.warning(f"Error computing model probability: {e}")
+        log.error(f"Error computing model probability, falling back to 0.5: {e}")
         return 0.50
 
 

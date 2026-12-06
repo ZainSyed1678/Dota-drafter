@@ -16,6 +16,26 @@ except ImportError:
 log = get_logger("dota-api.model-loader")
 
 
+def feature_layout(model: Any, n_heroes: int) -> Optional[str]:
+    """Return "full" (n+3 features) or "masked" (n+7) for model.pkl; raise if it fits neither.
+
+    These are the only two vectors scoring.compute_model_win_prob can build.
+    """
+    if model is None:
+        return None
+    if hasattr(model, "num_feature"):
+        n_features = model.num_feature()
+    else:
+        n_features = getattr(model, "n_features_in_", None)
+    layouts = {n_heroes + 3: "full", n_heroes + 7: "masked"}
+    if n_features not in layouts:
+        raise RuntimeError(
+            f"model.pkl expects {n_features} features, but scoring builds "
+            f"{n_heroes + 3} (full) or {n_heroes + 7} (masked) for {n_heroes} heroes"
+        )
+    return layouts[n_features]
+
+
 class ModelStore:
     def __init__(self):
         self.hero_map: Dict[int, str] = {}
@@ -35,6 +55,7 @@ class ModelStore:
             'intercept': 0.1035,
         }
         self.ml_model: Any = None
+        self.feature_layout: Optional[str] = None
         self.embedding_model: Any = None
         self.hero_role_distributions: Dict[int, Dict[str, float]] = {}
         self.role_matchup_matrix: Dict[Tuple[int, int, str, str], float] = {}
@@ -105,6 +126,11 @@ class ModelStore:
             new_role_dists = _safe_load("role_distributions.pkl", required=False) or {}
             new_role_matchup = _safe_load("role_matchup.pkl", required=False) or {}
 
+            # Reject a model whose input size the scoring code cannot build
+            new_layout = feature_layout(new_ml_model, len(new_hero_map))
+            if new_weights.get("is_masked") and new_layout == "full":
+                raise RuntimeError("combiner_weights.pkl says masked, but model.pkl has the full layout")
+
             # Optional hero embedding model (CPU PyTorch / TorchScript)
             new_embedding_model = None
             if HAS_TORCH:
@@ -162,6 +188,7 @@ class ModelStore:
             self.synergy_samples = new_synergy_samples
             self.hero_roles = new_roles
             self.ml_model = new_ml_model
+            self.feature_layout = new_layout
             self.embedding_model = new_embedding_model
             self.hero_role_distributions = new_role_dists
             self.role_matchup_matrix = new_role_matchup
@@ -194,6 +221,8 @@ class ModelStore:
             self.metadata["model_path"] = target_dir
             self.metadata["files"] = temp_files
             self.metadata["combiner_weights"] = self.combiner_weights
+            self.metadata["feature_layout"] = new_layout
+            self.metadata.pop("error", None)
             if disk_meta:
                 self.metadata.update(disk_meta)
 

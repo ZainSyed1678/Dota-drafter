@@ -1,8 +1,11 @@
 import argparse
+import bisect
 import os
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import List, Optional, Tuple
 
 import psycopg2
 import requests
@@ -22,11 +25,16 @@ import lifecycle_manager
 
 BATCH_SIZE = 100
 API_DELAY = 1.1  # 1.1s delay ensures ~54 req/min, safely below OpenDota 60 req/min limit
-MIN_MMR = 4500
+PATCHES_URL = "https://api.opendota.com/api/constants/patch"
+RANKED_LOBBY = 7        # OpenDota lobby_type: ranked matchmaking
+RANKED_ALL_PICK = 22    # OpenDota game_mode: all pick (ranked)
+MIN_DURATION_S = 15 * 60
+
+PatchTable = List[Tuple[int, str]]  # (unix start time, patch name), ascending
 
 # Prometheus Metrics
 MATCHES_COLLECTED = Counter('dota_matches_collected_total', 'Total matches collected', ['patch'])
-API_REQUESTS = Counter('dota_api_requests_total', 'Total API requests made')
+API_REQUESTS = Counter('dota_opendota_requests_total', 'Total OpenDota API requests made')
 API_ERRORS = Counter('dota_api_errors_total', 'Total API errors encountered')
 RATE_LIMITS = Counter('dota_rate_limits_total', 'Total rate limits hit')
 VALIDATION_FAILURES = Counter('dota_validation_failures_total', 'Total matches rejected due to bad data')
@@ -34,8 +42,16 @@ VALIDATION_FAILURES = Counter('dota_validation_failures_total', 'Total matches r
 
 def init_tables(conn):
     with conn.cursor() as cur:
+        # Nullable columns: older rows stay NULL, adding them is metadata-only in Postgres
         cur.execute("""
-            ALTER TABLE matches ADD COLUMN IF NOT EXISTS patch_version VARCHAR(50);
+            ALTER TABLE matches
+                ADD COLUMN IF NOT EXISTS patch_version VARCHAR(50),
+                ADD COLUMN IF NOT EXISTS patch_true VARCHAR(50),
+                ADD COLUMN IF NOT EXISTS start_time TIMESTAMPTZ,
+                ADD COLUMN IF NOT EXISTS duration INT,
+                ADD COLUMN IF NOT EXISTS game_mode SMALLINT,
+                ADD COLUMN IF NOT EXISTS lobby_type SMALLINT,
+                ADD COLUMN IF NOT EXISTS avg_rank_tier SMALLINT;
         """)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS collection_runs (
@@ -51,24 +67,71 @@ def init_tables(conn):
     conn.commit()
 
 
-def resolve_current_patch(patch_arg: str = "7.35f") -> str:
-    """Resolve patch version, auto-detecting latest from OpenDota constants if requested."""
+def fetch_patch_table() -> PatchTable:
+    """Patch release dates from OpenDota. Raises instead of guessing a patch."""
+    resp = requests.get(PATCHES_URL, timeout=10)
+    resp.raise_for_status()
+    table = sorted(
+        (int(datetime.fromisoformat(p["date"].replace("Z", "+00:00")).timestamp()), p["name"])
+        for p in resp.json()
+    )
+    if not table:
+        raise RuntimeError("OpenDota returned an empty patch list")
+    return table
+
+
+def patch_for(start_time: int, table: PatchTable) -> str:
+    """Name of the patch live at start_time (unix seconds)."""
+    i = bisect.bisect_right([t for t, _ in table], start_time) - 1
+    if i < 0:
+        raise ValueError(f"start_time {start_time} is before the first known patch")
+    return table[i][1]
+
+
+def resolve_current_patch(patch_arg: str = "auto", table: Optional[PatchTable] = None) -> str:
+    """Explicit patch name, or the latest patch from OpenDota for 'auto'. Never falls back."""
     if patch_arg and patch_arg.lower() != "auto":
         return patch_arg
+    latest = (table or fetch_patch_table())[-1][1]
+    print(f"Latest Dota 2 patch from OpenDota: {latest}")
+    return latest
 
-    try:
-        resp = requests.get("https://api.opendota.com/api/constants/patch", timeout=6)
-        if resp.status_code == 200:
-            patches = resp.json()
-            if patches:
-                latest = patches[-1].get("name")
-                if latest:
-                    print(f"Auto-detected latest Dota 2 patch from OpenDota: {latest}")
-                    return latest
-    except Exception as e:
-        print(f"Could not auto-detect patch ({e}), defaulting to 7.35f")
 
-    return "7.35f"
+def _team(raw) -> List[int]:
+    return [int(x) for x in raw.split(",")] if isinstance(raw, str) else [int(x) for x in raw or []]
+
+
+def clean_match(match: dict, table: PatchTable) -> Optional[tuple]:
+    """Row for the matches table, or None if the match is not a complete ranked All Pick game."""
+    if match.get("lobby_type") != RANKED_LOBBY or match.get("game_mode") != RANKED_ALL_PICK:
+        return None
+    duration = match.get("duration") or 0
+    if duration < MIN_DURATION_S or match.get("radiant_win") is None or not match.get("start_time"):
+        return None
+    radiant, dire = _team(match.get("radiant_team")), _team(match.get("dire_team"))
+    heroes = set(radiant) | set(dire)
+    if len(radiant) != 5 or len(dire) != 5 or len(heroes) != 10 or 0 in heroes:
+        return None
+    patch = patch_for(match["start_time"], table)
+    return (
+        match["match_id"],
+        bool(match["radiant_win"]),
+        ",".join(map(str, radiant)),
+        ",".join(map(str, dire)),
+        patch,  # patch_version
+        patch,  # patch_true
+        datetime.fromtimestamp(match["start_time"], tz=timezone.utc),
+        duration,
+        match["game_mode"],
+        match["lobby_type"],
+        match.get("avg_rank_tier"),
+    )
+
+
+INSERT_SQL = (
+    "INSERT INTO matches (match_id, radiant_win, radiant_team, dire_team, patch_version, patch_true,"
+    " start_time, duration, game_mode, lobby_type, avg_rank_tier) VALUES %s ON CONFLICT (match_id) DO NOTHING"
+)
 
 
 def fetch_public_matches(last_match_id=None, api_key=None, retry_count=0):
@@ -79,7 +142,7 @@ def fetch_public_matches(last_match_id=None, api_key=None, retry_count=0):
         or None if API quota is exhausted (HTTP 429 after retries).
     """
     url = "https://api.opendota.com/api/publicMatches"
-    params = {'mmr_ascending': 0, 'min_rank': 50}
+    params = {}  # all ranks, newest first; avg_rank_tier is stored per match
     if last_match_id:
         params['less_than_match_id'] = last_match_id
     if api_key:
@@ -107,14 +170,17 @@ def fetch_public_matches(last_match_id=None, api_key=None, retry_count=0):
 
 def main():
     parser = argparse.ArgumentParser(description="Patch-Aware Match Collector for Dota 2")
-    parser.add_argument("--patch", type=str, default="7.35f", help="Current Dota 2 Patch (default: 7.35f, or 'auto')")
+    parser.add_argument("--patch", type=str, default="auto",
+                        help="Patch name for this run's bookkeeping (default: auto = latest from OpenDota). "
+                             "Each match is labelled from its own start_time regardless.")
     parser.add_argument("--target", type=int, default=50000, help="Number of valid matches to collect")
     parser.add_argument("--max-calls", type=int, default=1500, help="Maximum API calls per collection run")
     parser.add_argument("--exhaust-api", action="store_true", help="Continue collecting until daily API quota is exhausted")
     parser.add_argument("--metrics-port", type=int, default=8002)
     args = parser.parse_args()
 
-    patch = resolve_current_patch(args.patch)
+    patch_table = fetch_patch_table()
+    patch = resolve_current_patch(args.patch, patch_table)
     api_key = os.environ.get("OPENDOTA_API_KEY")
 
     print(f"Starting collector for patch {patch} (target={args.target}, max_calls={args.max_calls}, exhaust={args.exhaust_api})...")
@@ -179,35 +245,15 @@ def main():
             processed_batch = []
 
             for match in batch:
-                if match.get('avg_mmr') and match['avg_mmr'] < MIN_MMR:
-                    continue
-
-                r_team = match['radiant_team']
-                d_team = match['dire_team']
-
-                # Must be 5v5
-                r_team_ids = [int(x) for x in r_team.split(',')] if isinstance(r_team, str) else r_team
-                d_team_ids = [int(x) for x in d_team.split(',')] if isinstance(d_team, str) else d_team
-
-                if len(r_team_ids) != 5 or len(d_team_ids) != 5:
+                row = clean_match(match, patch_table)
+                if row is None:
                     VALIDATION_FAILURES.inc()
                     continue
-
-                processed_batch.append((
-                    match['match_id'],
-                    bool(match['radiant_win']),
-                    ",".join(map(str, r_team_ids)),
-                    ",".join(map(str, d_team_ids)),
-                    patch
-                ))
+                processed_batch.append(row)
 
             if processed_batch:
                 with conn.cursor() as cur:
-                    execute_values(
-                        cur,
-                        "INSERT INTO matches (match_id, radiant_win, radiant_team, dire_team, patch_version) VALUES %s ON CONFLICT (match_id) DO NOTHING",
-                        processed_batch
-                    )
+                    execute_values(cur, INSERT_SQL, processed_batch)
                     inserted_now = cur.rowcount
 
                 conn.commit()
@@ -223,7 +269,7 @@ def main():
                     """, (total_fetched, matches_collected, run_id))
                 conn.commit()
 
-            last_id = batch[-1]['match_id']
+            last_id = min(m['match_id'] for m in batch)
             if calls_made % 10 == 0 or calls_made == 1:
                 print(f"Call {calls_made}/{args.max_calls} | Saved {matches_collected} new matches for patch {patch} | Total fetched: {total_fetched} | Last ID: {last_id}")
 
@@ -252,6 +298,7 @@ def main():
         with conn.cursor() as cur:
             cur.execute("UPDATE collection_runs SET status = 'FAILED', end_time = CURRENT_TIMESTAMP WHERE id = %s", (run_id,))
         conn.commit()
+        raise  # non-zero exit so the pipeline sees the failure
     finally:
         conn.close()
 

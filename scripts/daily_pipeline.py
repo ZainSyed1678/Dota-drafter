@@ -27,6 +27,7 @@ scripts_dir = Path(__file__).resolve().parent
 if str(scripts_dir) not in sys.path:
     sys.path.insert(0, str(scripts_dir))
 
+from patch_aware_collector import resolve_current_patch
 from train_from_psql import train_from_postgres
 
 
@@ -141,7 +142,7 @@ def send_telegram_alert(version: str, patch: str, samples: int):
 
 def main():
     parser = argparse.ArgumentParser(description="Dota 2 Drafter Daily Collection and Retraining Pipeline")
-    parser.add_argument("--patch", type=str, default="7.35f", help="Current Dota 2 patch (default: 7.35f, or 'auto')")
+    parser.add_argument("--patch", type=str, default="auto", help="Current Dota 2 patch (default: auto = latest from OpenDota)")
     parser.add_argument("--max-calls", type=int, default=1500, help="Max OpenDota API calls (default: 1500)")
     parser.add_argument("--target", type=int, default=50000, help="Match target for collector (default: 50000)")
     parser.add_argument("--exhaust-api", action="store_true", help="Continue until API quota is exhausted")
@@ -153,6 +154,7 @@ def main():
     parser.add_argument("--admin-key", type=str, default=os.environ.get("ADMIN_API_KEY", ""),
                         help="Admin API key if protected")
     args = parser.parse_args()
+    args.patch = resolve_current_patch(args.patch)  # raises rather than guessing a patch
 
     date_str = datetime.datetime.now().strftime("%Y.%m.%d")
     version = args.version or f"v{date_str}"
