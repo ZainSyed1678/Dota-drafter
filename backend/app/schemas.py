@@ -131,6 +131,7 @@ class HeroSuggestion(BaseModel):
     effective_sample_size: Optional[int] = None
     top_positive_pairings: list[dict] = Field(default_factory=list)
     top_negative_pairings: list[dict] = Field(default_factory=list)
+    breakdown: Optional[dict] = None  # app/review.py explain(): gain vs an average pick, factors, evidence
 
 
 class SuggestResponse(BaseModel):

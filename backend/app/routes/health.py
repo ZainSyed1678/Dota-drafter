@@ -1,3 +1,5 @@
+import json
+import os
 from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException, Response
@@ -38,6 +40,27 @@ def health(response: Response):
 @router.get("/model/status")
 def model_status():
     return store.metadata
+
+
+@router.get("/model/report")
+def model_report():
+    """What the Research page shows: data, learned weights, validation and the release test."""
+    m = store.metadata
+    gate = None
+    path = m.get("model_path")
+    if path and os.path.exists(os.path.join(path, "gate.json")):
+        with open(os.path.join(path, "gate.json"), encoding="utf-8") as f:
+            gate = json.load(f)
+        for k in ("candidate", "baseline"):  # local file paths, not for the public
+            gate.pop(k, None)
+    return {
+        "version": m.get("version"),
+        "trained_at": m.get("trained_at"),
+        "data_freshness": m.get("data_freshness", {}),
+        "learned_weights": m.get("learned_weights", {}),
+        "validation_metrics": m.get("validation_metrics", {}),
+        "gate": gate,
+    }
 
 
 @router.get("/database/stats")

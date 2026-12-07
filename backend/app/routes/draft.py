@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request, Response
 
+import app.review as review_logic
 import app.scoring as scoring
 from app.cache import draft_cache
 from app.config import settings
@@ -62,8 +63,19 @@ def suggest(request: Request, req: DraftRequest, response: Response):
     scored = []
     engine = settings.PREDICTION_ENGINE
 
+    # Partial-draft models: score every candidate in one model call, keep the parts for breakdowns
+    batch = {}
+    if engine == "combined" and store.ml_model is not None and store.combiner_weights.get("is_masked"):
+        pool = [h for h in store.hero_map if h not in selected]
+        batch = dict(zip(pool, review_logic.evaluate([(ally_ids + [h], enemy_ids) for h in pool], side)))
+
     for hero_id in store.hero_map:
         if hero_id in selected:
+            continue
+        if batch:
+            h_roles = set(scoring.get_roles(hero_id))
+            matches_role = bool(h_roles & set(target_roles)) if is_role_aware else True
+            scored.append((hero_id, batch[hero_id]["p"] - 0.5, matches_role))
             continue
 
         primary_target_role = target_roles[0] if (is_role_aware and target_roles) else None
@@ -111,7 +123,9 @@ def suggest(request: Request, req: DraftRequest, response: Response):
             credible_interval_width=ci_w,
             effective_sample_size=eff_n,
             top_positive_pairings=top_pos,
-            top_negative_pairings=top_neg
+            top_negative_pairings=top_neg,
+            breakdown=review_logic.suggestion_breakdown(
+                hero_id, batch[hero_id], list(batch.values()), ally_ids, enemy_ids) if batch else None,
         )
         suggestion_cache[cache_key] = sug
         return sug

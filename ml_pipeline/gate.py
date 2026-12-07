@@ -80,6 +80,17 @@ def losses(y, p):
     return -(y * np.log(p) + (1 - y) * np.log(1 - p))
 
 
+def reliability(y, p, edges=(0.0, 0.40, 0.45, 0.48, 0.50, 0.52, 0.55, 0.60, 1.0)) -> list:
+    """Calibration points: mean predicted vs observed win rate per predicted-probability bin."""
+    out = []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        sel = (p >= lo) & (p < hi)
+        if sel.sum():
+            out.append({"lo": lo, "hi": hi, "n": int(sel.sum()),
+                        "predicted": round(float(p[sel].mean()), 4), "observed": round(float(y[sel].mean()), 4)})
+    return out
+
+
 def run_gate(candidate: Path, baseline: Path, holdout: str, n_boot: int = 2000, seed: int = 7) -> dict:
     df = load_matches(holdout)
     rng = np.random.RandomState(seed)
@@ -116,6 +127,7 @@ def run_gate(candidate: Path, baseline: Path, holdout: str, n_boot: int = 2000, 
                "ece": round(compute_ece(y[mid], p[mid])[0], 4)}
         for name, p in probs.items()
     }
+    mid_report["reliability"] = reliability(y[mid], probs["candidate"][mid])
     mid_report["log_loss_diff"] = round(float(per_match.mean()), 5)
     mid_report["diff_ci95"] = [round(float(lo), 5), round(float(hi), 5)]
     report["mid_draft"] = mid_report

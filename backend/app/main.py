@@ -33,6 +33,7 @@ from app.model_loader import store
 from app.routes.draft import router as draft_router
 from app.routes.health import router as health_router
 from app.routes.heroes import router as heroes_router
+from app.routes.review import router as review_router
 
 log = get_logger("dota-api.main")
 
@@ -187,6 +188,7 @@ def startup_event():
 app.include_router(health_router)
 app.include_router(heroes_router)
 app.include_router(draft_router)
+app.include_router(review_router)
 
 
 @app.post("/telegram/webhook", include_in_schema=False)
