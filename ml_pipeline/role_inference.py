@@ -42,7 +42,7 @@ PRIMARY_ARCHETYPES = {
 }
 
 
-def load_static_taxonomy(roles_pkl_path: str = "backend/model/v2026.11.15-masked/roles.pkl") -> Dict[int, List[str]]:
+def load_static_taxonomy(roles_pkl_path: str = "backend/model/v2026.12.07/roles.pkl") -> Dict[int, List[str]]:
     """Load baseline static taxonomy."""
     with open(roles_pkl_path, "rb") as f:
         return pickle.load(f)
@@ -96,7 +96,7 @@ def assign_team_roles(team_heroes: List[int], priors: Dict[int, Dict[str, float]
 
 def infer_role_distributions(
     parquet_path: str = "data/snapshots/matches_clean.parquet",
-    roles_pkl_path: str = "backend/model/v2026.11.15-masked/roles.pkl",
+    roles_pkl_path: str = "backend/model/v2026.12.07/roles.pkl",
     train_ratio: float = 0.70,
     min_samples: int = 50,
     max_matches: int = 400000
@@ -202,7 +202,7 @@ def save_role_artifacts(
     distributions: Dict[int, Dict[str, float]],
     hero_totals: Dict[int, int],
     role_matchups: Dict[Tuple[int, int, str, str], float],
-    output_dir: str = "backend/model/v2026.11.15-masked"
+    output_dir: str = "backend/model/v2026.12.07"
 ):
     """Save role distribution and role-conditioned matchup artifacts."""
     out_path = Path(output_dir)

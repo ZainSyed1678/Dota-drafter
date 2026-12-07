@@ -75,6 +75,8 @@ class ModelStore:
         self.hero_roles: Dict[int, List[str]] = {}
         self.hero_avg_matchup: Dict[int, float] = {}
         self.hero_winrate: Dict[int, float] = {}
+        self.prior: float = 0.50  # mean hero winrate, the default for unseen heroes
+        self.hero_games: Dict[int, int] = {}
         self.combiner_weights: Dict[str, float] = {
             'matchup': 1.5604,
             'synergy': 1.5120,
@@ -209,6 +211,11 @@ class ModelStore:
             self.role_matchup_matrix = new_role_matchup
             self.hero_avg_matchup = new_avg
             self.hero_winrate = new_winrate
+            self.prior = float(sum(new_winrate.values()) / len(new_winrate)) if new_winrate else 0.50
+            hero_games: Dict[int, int] = {}
+            for (h, _), n in new_matchup_samples.items():
+                hero_games[h] = hero_games.get(h, 0) + n
+            self.hero_games = {h: n // 5 for h, n in hero_games.items()}  # each game has 5 opponents
             if new_weights:
                 self.combiner_weights = new_weights
 

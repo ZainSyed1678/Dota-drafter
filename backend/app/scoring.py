@@ -3,6 +3,7 @@ from typing import Any, List, Optional, Tuple
 
 import numpy as np
 
+from app import draft_features as F
 from app.config import settings
 from app.hero_knowledge import (
     CARRY_HEROES,
@@ -150,14 +151,16 @@ def compute_posterior_confidence(
     var = (alpha * beta) / ((total ** 2) * (total + 1.0))
     interval_width = float(3.92 * np.sqrt(max(0.0, var)))
 
-    if interval_width <= max_width_high or games >= 200:
-        tier = "high"
-    elif interval_width <= max_width_medium or games >= 50:
-        tier = "medium"
-    else:
-        tier = "low"
+    return tier_for_width(interval_width, max_width_high, max_width_medium), interval_width
 
-    return tier, interval_width
+
+def tier_for_width(width: float, max_width_high: float = 0.08, max_width_medium: float = 0.15) -> str:
+    """Confidence label from the 95% interval width, so the label always matches the interval."""
+    if width <= max_width_high:
+        return "high"
+    if width <= max_width_medium:
+        return "medium"
+    return "low"
 
 
 def norm_matchup(hero_id: int, enemy_ids: List[int], hero_role: Optional[str] = None) -> float:
@@ -209,22 +212,9 @@ def compute_model_win_prob(candidate_id: int, enemy_ids: List[int], ally_ids: Li
         r_wr = float(np.mean([store.hero_winrate.get(h, 0.50) for h in team]))
         d_wr = float(np.mean([store.hero_winrate.get(h, 0.50) for h in enemy_ids])) if enemy_ids else 0.50
 
-        n_r = len(team)
-        n_d = len(enemy_ids)
-        total_rev = n_r + n_d
-
         # Layout was validated against model.pkl at load time (model_loader.feature_layout)
         if store.feature_layout == "masked":
-            state_indicators = np.array([
-                n_r / 5.0,
-                n_d / 5.0,
-                (n_r - n_d) / 5.0,
-                total_rev / 10.0,
-                r_wr,
-                d_wr,
-                r_wr - d_wr
-            ], dtype=np.float32)
-            feat = np.concatenate([vec, state_indicators]).reshape(1, -1)
+            feat = F.masked_vector(team, enemy_ids, store.hero_to_idx, store.hero_winrate, store.prior).reshape(1, -1)
         else:
             extra = [r_wr, d_wr, r_wr - d_wr]
             feat = np.concatenate([vec, extra]).reshape(1, -1)
@@ -242,15 +232,31 @@ def compute_model_win_prob(candidate_id: int, enemy_ids: List[int], ally_ids: Li
         return 0.50
 
 
+def draft_win_prob(hero_id: int, enemy_ids: List[int], ally_ids: List[int], side: float = 0.0) -> float:
+    """P(our team wins) after picking hero_id, from a partial-draft model's combiner."""
+    team = ally_ids + [hero_id]
+    comps = F.components(team, enemy_ids, store.hero_winrate, store.prior,
+                         store.matchup_matrix, store.synergy_matrix, side)
+    return F.combine(store.combiner_weights, comps, compute_model_win_prob(hero_id, enemy_ids, ally_ids))
+
+
 def predict(
     hero_id: int,
     enemy_ids: List[int],
     ally_ids: List[int],
     engine: str = None,
-    target_role: Optional[str] = None
+    target_role: Optional[str] = None,
+    side: float = 0.0,
 ) -> float:
+    """Ranking score. For partial-draft models it is win probability - 0.5.
+
+    side: +1 we are radiant, -1 dire, 0 unknown.
+    """
     if engine is None:
         engine = settings.PREDICTION_ENGINE
+
+    if engine == "combined" and store.ml_model is not None and store.combiner_weights.get("is_masked"):
+        return draft_win_prob(hero_id, enemy_ids, ally_ids, side) - 0.5
 
     m = norm_matchup(hero_id, enemy_ids, hero_role=target_role)
     s = synergy_score(hero_id, ally_ids)
@@ -449,12 +455,17 @@ def compute_uncertainty_and_pairings(
     primary_sample_size: int
 ) -> Tuple[Tuple[float, float], float, int, List[dict], List[dict]]:
     """
-    Compute 95% posterior credible interval on win probability,
-    and extract top-2 positive and top-2 negative contributing pairings
-    grounded in actual 1.4M dataset counts.
+    95% interval on the win probability (0.5 + score) and the top-2 positive / negative pairings.
+
+    The interval's sample size is the evidence behind this pick: the fewest games among its
+    pairs with the revealed heroes, or the hero's own games on an empty draft. The returned
+    tier_for_width(width) is the pick's confidence label.
     """
     p = float(np.clip(0.50 + score, 0.05, 0.95))
-    eff_n = max(10, primary_sample_size)
+    pair_games = [store.matchup_samples.get((hero_id, e), 0) for e in enemy_ids]
+    pair_games += [store.synergy_samples.get((min(hero_id, a), max(hero_id, a)), 0) for a in ally_ids]
+    evidence = min(pair_games) if pair_games else store.hero_games.get(hero_id, 0)
+    eff_n = max(10, int(evidence))
     se = math.sqrt((p * (1.0 - p)) / (eff_n + 1.0))
     w = 3.92 * se
     ci = (round(max(0.0, p - 1.96 * se), 4), round(min(1.0, p + 1.96 * se), 4))

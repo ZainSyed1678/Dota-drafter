@@ -1,0 +1,61 @@
+{
+  "version": "v2026.12.07",
+  "trained_at": "2026-12-07T02:50:18.305630",
+  "git_commit": "523d988",
+  "is_masked": true,
+  "feature_dim": 134,
+  "data_freshness": {
+    "latest_match_id": 9118517175,
+    "latest_patch": "7.42",
+    "match_count": 1810570,
+    "training_matches": 1786140,
+    "training_matches_current_patch": 219878,
+    "validation_matches": 24430,
+    "latest_match_timestamp": "2026-12-07T02:50:18.404636"
+  },
+  "config": {
+    "old_patch_weight": 0.1,
+    "k_shrink": 15.0,
+    "boost_rounds": 287,
+    "lgb_params": {
+      "objective": "binary",
+      "metric": "binary_logloss",
+      "learning_rate": 0.05,
+      "num_leaves": 63,
+      "min_child_samples": 200,
+      "feature_fraction": 0.8,
+      "bagging_fraction": 0.8,
+      "bagging_freq": 1,
+      "lambda_l2": 1.0,
+      "verbose": -1,
+      "seed": 42
+    }
+  },
+  "learned_weights": {
+    "matchup": 2.7632052022831513,
+    "synergy": 2.0351252017812334,
+    "winrate": 0.24608977345689106,
+    "progress": -0.05986571961400655,
+    "side": 0.03254932402139077,
+    "model": 0.7606778211761178,
+    "intercept": 0.015646989246737637,
+    "is_masked": true,
+    "model_input": "logit"
+  },
+  "validation_metrics": {
+    "booster": {
+      "accuracy": 0.5424,
+      "log_loss": 0.6871,
+      "roc_auc": 0.5609,
+      "brier_score": 0.247,
+      "ece": 0.0058
+    },
+    "combined": {
+      "accuracy": 0.5492,
+      "log_loss": 0.6861,
+      "roc_auc": 0.5663,
+      "brier_score": 0.2465,
+      "ece": 0.0036
+    }
+  }
+}

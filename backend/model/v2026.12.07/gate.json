@@ -1,0 +1,124 @@
+{
+  "holdout_matches": 3360,
+  "radiant_winrate": 0.5152,
+  "by_reveal": {
+    "1": {
+      "candidate": {
+        "log_loss": 0.6903,
+        "ece": 0.0122
+      },
+      "baseline": {
+        "log_loss": 0.6898,
+        "ece": 0.0086
+      }
+    },
+    "2": {
+      "candidate": {
+        "log_loss": 0.6894,
+        "ece": 0.0069
+      },
+      "baseline": {
+        "log_loss": 0.6904,
+        "ece": 0.0136
+      }
+    },
+    "3": {
+      "candidate": {
+        "log_loss": 0.6856,
+        "ece": 0.0201
+      },
+      "baseline": {
+        "log_loss": 0.6863,
+        "ece": 0.0168
+      }
+    },
+    "4": {
+      "candidate": {
+        "log_loss": 0.6859,
+        "ece": 0.0082
+      },
+      "baseline": {
+        "log_loss": 0.6868,
+        "ece": 0.0139
+      }
+    },
+    "5": {
+      "candidate": {
+        "log_loss": 0.6847,
+        "ece": 0.0184
+      },
+      "baseline": {
+        "log_loss": 0.6852,
+        "ece": 0.0121
+      }
+    },
+    "6": {
+      "candidate": {
+        "log_loss": 0.6809,
+        "ece": 0.025
+      },
+      "baseline": {
+        "log_loss": 0.6836,
+        "ece": 0.0172
+      }
+    },
+    "7": {
+      "candidate": {
+        "log_loss": 0.6802,
+        "ece": 0.0258
+      },
+      "baseline": {
+        "log_loss": 0.6824,
+        "ece": 0.0189
+      }
+    },
+    "8": {
+      "candidate": {
+        "log_loss": 0.6781,
+        "ece": 0.0186
+      },
+      "baseline": {
+        "log_loss": 0.6804,
+        "ece": 0.0163
+      }
+    },
+    "9": {
+      "candidate": {
+        "log_loss": 0.6777,
+        "ece": 0.0212
+      },
+      "baseline": {
+        "log_loss": 0.6787,
+        "ece": 0.0193
+      }
+    },
+    "10": {
+      "candidate": {
+        "log_loss": 0.6764,
+        "ece": 0.0243
+      },
+      "baseline": {
+        "log_loss": 0.6773,
+        "ece": 0.0184
+      }
+    }
+  },
+  "candidate": "backend\\model\\v2026.12.07",
+  "baseline": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\600321075697\\scratchpad\\baseline\\backend\\model\\v2026.12.04",
+  "mid_draft": {
+    "candidate": {
+      "log_loss": 0.681,
+      "ece": 0.021
+    },
+    "baseline": {
+      "log_loss": 0.6829,
+      "ece": 0.0131
+    },
+    "log_loss_diff": -0.00192,
+    "diff_ci95": [
+      -0.00349,
+      -0.00024
+    ]
+  },
+  "passed": true
+}

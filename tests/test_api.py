@@ -267,3 +267,15 @@ def test_model_reload_refuses_without_configured_key(monkeypatch):
     assert client.post("/model/reload").status_code == 403
     monkeypatch.setattr(settings, "ADMIN_API_KEY", "s3cret")
     assert client.post("/model/reload", headers={"x-admin-key": "wrong"}).status_code == 403
+
+
+def test_pick_confidence_matches_its_interval_and_side_is_accepted():
+    from app.scoring import tier_for_width
+    for side in (None, "radiant", "dire"):
+        res = client.post("/suggest", json={"enemy": ["Pudge"], "team": ["Crystal Maiden"], "side": side})
+        assert res.status_code == 200
+        for p in res.json()["picks"]:
+            assert p["confidence"] == tier_for_width(p["credible_interval_width"])
+            lo, hi = p["credible_interval"]
+            assert lo <= 0.5 + p["score"] <= hi
+    assert client.post("/suggest", json={"side": "left"}).status_code == 422

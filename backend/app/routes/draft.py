@@ -31,6 +31,8 @@ def suggest(request: Request, req: DraftRequest, response: Response):
     else:
         target_roles = []
 
+    side = {"radiant": 1.0, "dire": -1.0}.get(req.side or "", 0.0)
+
     # Bracket handling
     bracket = req.bracket or "all"
     bracket_note = None
@@ -46,7 +48,8 @@ def suggest(request: Request, req: DraftRequest, response: Response):
         tuple(sorted(ban_ids)),
         tuple(sorted(target_roles)),
         is_role_aware,
-        bracket.lower()
+        bracket.lower(),
+        side,
     )
 
     cached_res = draft_cache.get(cache_key)
@@ -64,7 +67,7 @@ def suggest(request: Request, req: DraftRequest, response: Response):
             continue
 
         primary_target_role = target_roles[0] if (is_role_aware and target_roles) else None
-        score = scoring.predict(hero_id, enemy_ids, ally_ids, engine=engine, target_role=primary_target_role)
+        score = scoring.predict(hero_id, enemy_ids, ally_ids, engine=engine, target_role=primary_target_role, side=side)
         h_roles = set(scoring.get_roles(hero_id))
         matches_role = bool(h_roles & set(target_roles)) if is_role_aware else True
         scored.append((hero_id, score, matches_role))
@@ -85,7 +88,7 @@ def suggest(request: Request, req: DraftRequest, response: Response):
         if cache_key in suggestion_cache:
             return suggestion_cache[cache_key]
         hero_name = store.id_to_name[hero_id]
-        reasons, reason_details, hero_conf, hero_samples, one_liner = scoring.build_reasons_and_details(
+        reasons, reason_details, _, hero_samples, one_liner = scoring.build_reasons_and_details(
             hero_id, enemy_ids, enemy_names, ally_ids, ally_names, target_role=target_role
         )
         ci, ci_w, eff_n, top_pos, top_neg = scoring.compute_uncertainty_and_pairings(
@@ -95,7 +98,8 @@ def suggest(request: Request, req: DraftRequest, response: Response):
             id=hero_id,
             name=hero_name,
             score=round(score, 4),
-            confidence=hero_conf,
+            win_probability=round(0.5 + score, 4) if store.combiner_weights.get("is_masked") else None,
+            confidence=scoring.tier_for_width(ci_w),  # same interval as credible_interval
             sample_size=hero_samples,
             one_liner=one_liner,
             reasons=reasons,

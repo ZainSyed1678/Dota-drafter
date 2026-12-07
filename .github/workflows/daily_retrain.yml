@@ -36,7 +36,19 @@ jobs:
       - name: Pick model version
         run: echo "VERSION=v$(date -u +%Y.%m.%d-%H%M)" >> "$GITHUB_ENV"
 
-      - name: Collect matches and retrain
+      - name: Fetch the live model as the gate baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Newest release; before the first release, the default model in the repo
+          if gh release download --pattern model.tar.gz --dir baseline_dl; then
+            mkdir baseline && tar -xzf baseline_dl/model.tar.gz -C baseline
+            echo "BASELINE=$PWD/baseline" >> "$GITHUB_ENV"
+          else
+            echo "BASELINE=$PWD/backend/model/v2026.12.07" >> "$GITHUB_ENV"
+          fi
+
+      - name: Collect matches, retrain, gate against the baseline
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           OPENDOTA_API_KEY: ${{ secrets.OPENDOTA_API_KEY }}
@@ -44,8 +56,9 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           BACKEND_URL: ''  # reload happens below, after the release exists
         run: |
-          # --patch defaults to auto: latest patch from OpenDota, fails instead of guessing
-          python scripts/daily_pipeline.py --version "$VERSION" --max-calls 1500 --max-samples 100000 --exhaust-api
+          # --patch defaults to auto: latest patch from OpenDota, fails instead of guessing.
+          # Exits 1 when the new model does not beat the baseline, so nothing is published.
+          python scripts/daily_pipeline.py --version "$VERSION" --max-calls 1500 --exhaust-api --baseline "$BASELINE"
 
       - name: Publish model as a GitHub release
         env:
@@ -54,7 +67,7 @@ jobs:
           MODEL_DIR="backend/model/$VERSION"
           test -f "$MODEL_DIR/model.pkl" || { echo "::error::$MODEL_DIR/model.pkl not produced"; exit 1; }
           tar -czf model.tar.gz -C "$MODEL_DIR" .
-          python -c "import json,sys; m=json.load(open(sys.argv[1])); f=m.get('data_freshness',{}); print('Patch:', f.get('latest_patch'), '| Matches:', f.get('match_count'), '| Test metrics:', json.dumps(m.get('test_metrics')))" "$MODEL_DIR/metadata.json" > notes.txt
+          python -c "import json,sys; m=json.load(open(sys.argv[1])); g=json.load(open(sys.argv[2])); f=m['data_freshness']; print('Patch:', f['latest_patch'], '| Matches:', f['match_count'], '| Mid-draft gate (holdout', g['holdout_matches'], 'clean matches):', json.dumps(g['mid_draft']))" "$MODEL_DIR/metadata.json" "$MODEL_DIR/gate.json" > notes.txt
           gh release create "model-$VERSION" model.tar.gz --title "Model $VERSION" --notes-file notes.txt --latest
 
       - name: Reload the live API

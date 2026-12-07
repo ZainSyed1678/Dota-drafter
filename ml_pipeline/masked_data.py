@@ -4,9 +4,14 @@ Generates realistic mid-draft states with random hero masking (0-9 revealed hero
 and explicit mask state indicators.
 """
 
+import sys
+from pathlib import Path
 from typing import Any, Dict, List
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend" / "app"))
+import draft_features as F  # noqa: E402
 
 
 def generate_masked_draft_sample(
@@ -53,38 +58,5 @@ def build_masked_feature_vector(
     hero_winrate: Dict[int, float],
     global_prior: float = 0.50
 ) -> np.ndarray:
-    """
-    Construct feature vector for partial drafts:
-    - Sparse indicator: +1 (Radiant), -1 (Dire), 0 (Unrevealed / not picked)
-    - State indicator: [n_r / 5.0, n_d / 5.0, (n_r - n_d) / 5.0, total_revealed / 10.0]
-    - Mean revealed winrates: [r_mean_wr, d_mean_wr, diff_wr]
-    """
-    num_heroes = len(hero_to_idx)
-    vec = np.zeros(num_heroes, dtype=np.float32)
-
-    for h in revealed_radiant:
-        if h in hero_to_idx:
-            vec[hero_to_idx[h]] = 1.0
-
-    for h in revealed_dire:
-        if h in hero_to_idx:
-            vec[hero_to_idx[h]] = -1.0
-
-    n_r = len(revealed_radiant)
-    n_d = len(revealed_dire)
-    total_rev = n_r + n_d
-
-    r_wr = float(np.mean([hero_winrate.get(h, global_prior) for h in revealed_radiant])) if n_r > 0 else global_prior
-    d_wr = float(np.mean([hero_winrate.get(h, global_prior) for h in revealed_dire])) if n_d > 0 else global_prior
-
-    state_indicators = np.array([
-        n_r / 5.0,
-        n_d / 5.0,
-        (n_r - n_d) / 5.0,
-        total_rev / 10.0,
-        r_wr,
-        d_wr,
-        r_wr - d_wr
-    ], dtype=np.float32)
-
-    return np.concatenate([vec, state_indicators])
+    """Partial-draft feature vector; the one definition lives in backend/app/draft_features.py."""
+    return F.masked_vector(revealed_radiant, revealed_dire, hero_to_idx, hero_winrate, global_prior)

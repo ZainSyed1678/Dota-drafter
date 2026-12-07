@@ -52,7 +52,7 @@ def test_team_role_assignment_diversity():
 
 def test_inferred_role_distributions_ground_truth():
     """Verify inferred distributions match known Dota 2 archetypes without contamination."""
-    dist_path = Path("backend/model/v2026.11.15-masked/role_distributions.json")
+    dist_path = Path("backend/model/v2026.12.07/role_distributions.json")
     if not dist_path.exists():
         pytest.skip("role_distributions.json not yet generated")
 
@@ -88,7 +88,7 @@ def test_inferred_role_distributions_ground_truth():
 
 def test_probabilistic_role_filtering_and_fallback():
     """Verify role filtering with threshold and fallback for low sample heroes."""
-    dist_path = Path("backend/model/v2026.11.15-masked/role_distributions.json")
+    dist_path = Path("backend/model/v2026.12.07/role_distributions.json")
     if not dist_path.exists():
         pytest.skip("role_distributions.json not yet generated")
 

@@ -1,4 +1,4 @@
-from typing import List, Optional, Tuple, Union
+from typing import List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -12,6 +12,7 @@ class DraftRequest(BaseModel):
     roles_needed: Optional[List[str]] = Field(default=None, description="Explicit roles to fill (carry, mid, offlane, support)")
     role_aware: bool = Field(default=False, description="Enable role-aware suggestion mode")
     bracket: Optional[str] = Field(default="all", description="Rank bracket filter (e.g. divine_plus, legend_ancient, all)")
+    side: Optional[Literal["radiant", "dire"]] = Field(default=None, description="Our side, if known")
 
     @field_validator("enemy")
     @classmethod
@@ -115,7 +116,8 @@ class ReasonDetail(BaseModel):
 class HeroSuggestion(BaseModel):
     id:             int
     name:           str
-    score:          float
+    score:          float  # win_probability - 0.5 for partial-draft models
+    win_probability: Optional[float] = None
     confidence:     str = "medium"  # low | medium | high
     sample_size:    int = 0
     one_liner:      str = ""

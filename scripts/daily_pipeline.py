@@ -2,7 +2,7 @@
 Daily Pipeline Coordinator for Dota 2 Drafter.
 Automates:
 1. Rate-limited match collection from OpenDota into Neon PostgreSQL (until daily API exhaustion).
-2. Training updated LightGBM + Bayesian shrinkage model weights on up to 100,000 matches.
+2. Training the partial-draft model on all matches, gated against the live model (--baseline).
 3. Writing model weights to backend/model/<version>/.
 4. Triggering hot-reload on the running Render web service.
 5. Sending Telegram completion alerts to the bot owner.
@@ -68,10 +68,10 @@ def run_collector(patch: str, max_calls: int = 1500, target: int = 50000, exhaus
         return False
 
 
-def run_retrain(patch: str, max_samples: int = 100000, version: str = None) -> bool:
-    """Retrain model from PostgreSQL."""
-    print(f"\n=== Step 2: Retraining model from PostgreSQL (Max Samples: {max_samples}, Version: {version}) ===")
-    return train_from_postgres(patch=patch, max_samples=max_samples, version=version)
+def run_retrain(patch: str, version: str = None, baseline: str = None) -> bool:
+    """Retrain from PostgreSQL; False if training or the gate fails."""
+    print(f"\n=== Step 2: Retraining model from PostgreSQL (Version: {version}, baseline: {baseline}) ===")
+    return train_from_postgres(patch=patch, version=version, baseline=baseline)
 
 
 def notify_backend_reload(backend_url: str, version: str = None, admin_key: str = None) -> bool:
@@ -112,7 +112,7 @@ def notify_backend_reload(backend_url: str, version: str = None, admin_key: str 
         return False
 
 
-def send_telegram_alert(version: str, patch: str, samples: int):
+def send_telegram_alert(version: str, patch: str):
     """Optionally broadcast daily summary to Telegram if chat ID is set."""
     token = os.environ.get("TELEGRAM_TOKEN")
     chat_id = os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("ADMIN_CHAT_ID")
@@ -124,8 +124,7 @@ def send_telegram_alert(version: str, patch: str, samples: int):
         "━━━━━━━━━━━━━━━━━━━━━\n"
         f"• *Model Version:* `{version}`\n"
         f"• *Active Patch:* `{patch}`\n"
-        f"• *Trained Dataset:* `{samples:,} matches`\n"
-        f"• *Status:* Render hot-reloaded successfully!\n"
+        "• *Status:* passed the gate; publishing as a GitHub release\n"
         "━━━━━━━━━━━━━━━━━━━━━\n"
         "Send `/matches` or `/model` on Telegram for live telemetry."
     )
@@ -146,7 +145,7 @@ def main():
     parser.add_argument("--max-calls", type=int, default=1500, help="Max OpenDota API calls (default: 1500)")
     parser.add_argument("--target", type=int, default=50000, help="Match target for collector (default: 50000)")
     parser.add_argument("--exhaust-api", action="store_true", help="Continue until API quota is exhausted")
-    parser.add_argument("--max-samples", type=int, default=100000, help="Max samples for training (default: 100000)")
+    parser.add_argument("--baseline", type=str, default=None, help="Model folder the new model must beat (live release)")
     parser.add_argument("--version", type=str, default=None, help="Model version string (e.g. v2026.10.21)")
     parser.add_argument("--skip-collect", action="store_true", help="Skip match collection and only retrain")
     parser.add_argument("--backend-url", type=str, default=os.environ.get("BACKEND_URL", "https://dota-drafter-api.onrender.com"),
@@ -162,7 +161,7 @@ def main():
     print("============================================================")
     print("  Dota 2 Drafter Automated Pipeline Starting")
     print(f"  Date: {datetime.datetime.now().isoformat()}")
-    print(f"  Patch: {args.patch} | Version: {version} | Samples: {args.max_samples} | Exhaust: {args.exhaust_api}")
+    print(f"  Patch: {args.patch} | Version: {version} | Baseline: {args.baseline} | Exhaust: {args.exhaust_api}")
     print("============================================================")
 
     # 1. Collection
@@ -172,16 +171,16 @@ def main():
         print("[Collector] Skipped via --skip-collect flag.")
 
     # 2. Retraining
-    train_success = run_retrain(patch=args.patch, max_samples=args.max_samples, version=version)
+    train_success = run_retrain(patch=args.patch, version=version, baseline=args.baseline)
     if not train_success:
-        print("\n[Pipeline ERROR] Model training failed! Exiting with status 1.")
+        print("\n[Pipeline ERROR] Training failed or the model did not pass the gate. Exiting with status 1.")
         sys.exit(1)
 
     # 3. Backend Hot-Reload Ping
     notify_backend_reload(backend_url=args.backend_url, version=version, admin_key=args.admin_key)
 
     # 4. Telegram Notification
-    send_telegram_alert(version=version, patch=args.patch, samples=args.max_samples)
+    send_telegram_alert(version=version, patch=args.patch)
 
     print("\n============================================================")
     print(f"  Daily Pipeline Complete for version {version}!")

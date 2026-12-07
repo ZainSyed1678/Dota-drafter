@@ -1,7 +1,15 @@
+"""Train the partial-draft model on every match in PostgreSQL, then gate it.
+
+The newest clean current-patch matches (ranked All Pick, >= 15 min) are held out of training
+and used by ml_pipeline/gate.py to compare the new model with --baseline (the live model).
+Returns failure when the gate fails or cannot run, so the workflow does not publish.
+
+    python scripts/train_from_psql.py --patch 7.42 --version v2026.12.07 --baseline /tmp/baseline
+"""
 import argparse
 import datetime
+import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -14,107 +22,74 @@ try:
 except ImportError:
     pass
 
-scripts_dir = Path(__file__).resolve().parent
-if str(scripts_dir) not in sys.path:
-    sys.path.insert(0, str(scripts_dir))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from ml_pipeline.gate import print_report, run_gate  # noqa: E402
+from ml_pipeline.train import train  # noqa: E402
+
+MIN_HOLDOUT = 1000
+MAX_HOLDOUT = 5000
+
+QUERY = """
+    SELECT match_id, radiant_win, radiant_team, dire_team,
+           COALESCE(patch_true, patch_version) AS patch,  -- patch_true: scripts/relabel_patches.py
+           (lobby_type = 7 AND game_mode = 22 AND duration >= 900) AS clean
+    FROM matches ORDER BY match_id
+"""
 
 
-def train_from_postgres(patch: str, max_samples: int = 100000, version: str = None) -> bool:
-    if not version:
-        date_str = datetime.datetime.now().strftime("%Y.%m.%d")
-        version = f"v{date_str}"
+def split_holdout(df: pd.DataFrame, patch: str):
+    """(training rows, holdout rows): holdout = newest clean matches on patch; training = older rows."""
+    clean = df[df["clean"].eq(True) & (df["patch"] == patch)]
+    n = min(MAX_HOLDOUT, len(clean) // 5)
+    if n < MIN_HOLDOUT:
+        return df, None
+    holdout = clean.tail(n)
+    return df[df["match_id"] < holdout["match_id"].min()], holdout
 
-    print(f"Starting PostgreSQL training extraction for Patch {patch} (Max: {max_samples}, Version: {version})...")
 
+def train_from_postgres(patch: str, version: str = None, baseline: str = None) -> bool:
+    version = version or datetime.datetime.now().strftime("v%Y.%m.%d")
     db_url = os.environ.get("DATABASE_URL")
     if not db_url:
-        print("DATABASE_URL environment variable is not set. Cannot pull from PostgreSQL.")
+        print("DATABASE_URL is not set")
+        return False
+    with psycopg2.connect(db_url, connect_timeout=15) as conn:
+        df = pd.read_sql(QUERY, conn)
+    print(f"{len(df):,} matches in PostgreSQL; by patch: {df['patch'].value_counts().to_dict()}")
+
+    train_df, holdout = split_holdout(df, patch)
+    if baseline and holdout is None:
+        print(f"Gate cannot run: need {MIN_HOLDOUT * 5} clean {patch} matches for a {MIN_HOLDOUT}-match holdout")
         return False
 
-    try:
-        conn = psycopg2.connect(db_url, connect_timeout=15)
-    except Exception as e:
-        print(f"Could not connect to PostgreSQL: {e}")
-        return False
+    data_dir = ROOT / "data"
+    data_dir.mkdir(exist_ok=True)
+    train_path = data_dir / f"train_{version}.parquet"
+    train_df.drop(columns="clean").to_parquet(train_path)
+    out = train(str(train_path), patch, version, ROOT / "backend" / "model")
+    train_path.unlink()
 
-    # Check match counts for patch and total in DB
-    with conn.cursor() as cur:
-        cur.execute("SELECT COUNT(*) FROM matches WHERE COALESCE(patch_true, patch_version) = %s;", (patch,))
-        patch_count = cur.fetchone()[0]
-        cur.execute("SELECT COUNT(*) FROM matches;")
-        total_matches = cur.fetchone()[0]
-
-    print(f"PostgreSQL match pool: {total_matches} total matches in DB ({patch_count} on active patch '{patch}').")
-
-    query_limit = min(total_matches, max_samples)
-    if query_limit == 0:
-        print("No matches found in database. Please run collection first.")
-        conn.close()
-        return False
-
-    print(f"Extracting {query_limit} most recent matches (prioritizing '{patch}', with recency decay on previous patches)...")
-    query = f"""
-        SELECT match_id, radiant_win, radiant_team, dire_team, patch_version
-        FROM (
-            -- patch_true is the corrected label (scripts/relabel_patches.py); patch_version is kept as collected
-            SELECT match_id, radiant_win, radiant_team, dire_team, COALESCE(patch_true, patch_version) AS patch_version
-            FROM matches
-            ORDER BY match_id DESC
-            LIMIT {query_limit}
-        ) recent_matches
-        ORDER BY match_id ASC;
-    """
-    df = pd.read_sql(query, conn)
-    conn.close()
-
-    # Fill any null patch_version with default
-    df['patch_version'] = df['patch_version'].fillna(patch)
-
-    print(f"Extracted {len(df)} matches successfully. Patches represented in batch:")
-    print(df['patch_version'].value_counts().to_dict())
-
-    data_dir = Path("data")
-    data_dir.mkdir(parents=True, exist_ok=True)
-    temp_csv = data_dir / f"matches_{patch}_{version}.csv"
-    df.to_csv(temp_csv, index=False)
-
-    print(f"Executing ML pipeline training (version={version})...")
-    backend_model_dir = Path("backend") / "model"
-    cmd = [
-        sys.executable, "ml_pipeline/train.py",
-        "--input_csv", str(temp_csv),
-        "--output_dir", str(backend_model_dir),
-        "--version", version
-    ]
-
-    result = subprocess.run(cmd, capture_output=True, text=True, cwd=".")
-
-    if result.returncode != 0:
-        print("ML Pipeline training failed!")
-        print(result.stderr)
-        return False
-
-    print(f"Model training SUCCESS for version {version}!")
-    print("\n".join(result.stdout.split("\n")[-10:]))
-
-    # Clean up temporary query CSV to preserve space
-    try:
-        temp_csv.unlink()
-    except Exception:
-        pass
-
-    return True
+    if not baseline:
+        print("No --baseline given: gate skipped")
+        return True
+    holdout_path = data_dir / f"holdout_{version}.parquet"
+    holdout.drop(columns="clean").to_parquet(holdout_path)
+    report = run_gate(out, Path(baseline), str(holdout_path))
+    holdout_path.unlink()
+    print_report(report)
+    with open(out / "gate.json", "w") as f:
+        json.dump(report, f, indent=2)
+    return report["passed"]
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train Dota 2 Drafter model from PostgreSQL")
-    parser.add_argument("--patch", type=str, required=True, help="Current patch, e.g. 7.42")
-    parser.add_argument("--max-samples", type=int, default=100000, help="Max matches to use for training (default: 100000)")
-    parser.add_argument("--version", type=str, default=None, help="Version string for model (e.g. v2.3.0)")
+    parser = argparse.ArgumentParser(description="Train from PostgreSQL and gate against a baseline model")
+    parser.add_argument("--patch", required=True, help="Current patch, e.g. 7.42")
+    parser.add_argument("--version", default=None)
+    parser.add_argument("--baseline", default=None, help="Model folder to beat (the live release)")
     args = parser.parse_args()
-
-    success = train_from_postgres(patch=args.patch, max_samples=args.max_samples, version=args.version)
-    if not success:
+    if not train_from_postgres(args.patch, args.version, args.baseline):
         sys.exit(1)
 
 
