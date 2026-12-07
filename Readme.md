@@ -1,227 +1,163 @@
-<div align="center">
-
-<img src="https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/global/dota2_logo_symbol.png" width="80" alt="Dota 2 Logo"/>
-
 # Dota 2 Drafter
 
-**A mathematically calibrated, leakage-free machine learning counter-pick engine for Dota 2**
+Paste a ranked Dota 2 match and see which picks won or lost the draft. A model trained on 1.8 million ranked All Pick matches estimates your team's win chance after every pick, ranks each of your picks against every hero you could have taken instead, and shows its top alternatives with the counted games behind them. There is also a drafting sandbox with live suggestions, and a research page that reports how the model is tested.
 
-Pick your enemies, allies, and bans → get the strongest counters ranked with empirical-Bayes shrinkage, role-aware inference, and learned model stacking.
+**Live site: [dota-drafter-rho.vercel.app](https://dota-drafter-rho.vercel.app)** · [Research page](https://dota-drafter-rho.vercel.app/research)
 
-[![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
-[![LightGBM](https://img.shields.io/badge/LightGBM-4.3-orange?style=flat-square)](https://lightgbm.readthedocs.io)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docs.docker.com/compose)
-[![Tests](https://img.shields.io/badge/Pytest-20%20Passed-brightgreen?style=flat-square)](tests/)
+![Review of match 9124920727: win chance after each pick, the biggest swing, and the model's top alternatives](docs/img/review.png)
 
-</div>
+## What it does
 
----
+**Review** (the home page). Enter a match ID, a match link, or a profile link from OpenDota, Dotabuff or Stratz. The browser fetches the draft from OpenDota and the API scores it:
 
-## 1. Overview & Architectural Transformation
+- win chance after each of the ten picks, as a table and a step chart, with the biggest swing marked;
+- for each of your picks, its rank among all heroes still available at that moment (for example "3 of 119");
+- the model's top three choices at that pick, each with how much win chance it would have added and why.
 
-Dota 2 Drafter analyzes high-MMR public matches (4500+ MMR) to recommend optimal hero picks. Previously, draft prediction tools suffered from severe statistical flaws: random data splits leaking future match statistics into training sets, noisy sample averages recommending heroes based on 1 lucky game, and arbitrary hardcoded score weights.
+Turbo and unranked matches are refused: the model only knows ranked All Pick. Other ranked modes are reviewed with a warning.
 
-This repository transforms the pipeline into a research-grade, production-ready system:
-1. **Zero Data Leakage**: Evaluated on strict chronological splits ($D_{\text{train}} \to D_{\text{val}} \to D_{\text{test}}$). Feature matrices are computed strictly on training data.
-2. **Empirical-Bayes Shrinkage ($k=20.0$)**: Low-sample matchups shrink toward baseline prior win rates, eliminating spurious counters.
-3. **Learned Stacking Combiner**: Combines matchup advantages, synergy scores, win rate differentials, and LightGBM tree predictions using Logistic Regression fitted on validation data.
-4. **Role-Aware Suggestions**: Automatically infers missing team roles (Carry, Mid, Offlane, Support) from existing allies to draft balanced team compositions.
-5. **Numeric Valve Hero IDs**: All backend API contracts use official Valve hero IDs, decoupling display names from computation.
+**Drafter.** Build a draft by typing hero names, the way the in-game grid search works: start typing anywhere and the grid filters. Enter adds the first match to your team, Shift+Enter to the enemy, Alt+Enter bans it. Suggestions update after every change, by position (Pos 1 to 5) and side when you know it.
 
----
+**Research.** The data, the model, the release test and the limitations, read live from the model that is serving.
 
-## 2. Model Performance & Evaluation
+Every explanation is a split of numbers, not written advice. Each suggestion's edge divides into four parts (matchups, synergy, hero strength, and the whole-draft model) and comes with the pairings it rests on, such as "vs Spirit Breaker +3.6 points".
 
-> [!IMPORTANT]
-> **Honest Metric Reporting**: Draft-only prediction has an inherent theoretical ceiling in high-level Dota 2 (~55–58%). Drafts set initial win conditions, but laning execution, warding, item timing, buyback management, and teamfight execution dictate match outcomes. Previous claims of 70%+ accuracy in earlier iterations were artifacts of data leakage (evaluating on matches already included in matchup matrix calculations).
+## How the model works
 
-The table below reports test set performance on **2,237 strictly future matches** with zero data leakage:
+These figures are for model version **v2026.12.07**. The [Research page](https://dota-drafter-rho.vercel.app/research) always shows the version that is live.
 
-| Model / Baseline | Test Accuracy | ROC-AUC | Log-Loss | Brier Score | Description |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **(a) Radiant Base Rate Prior** | 54.09% | 0.5000 | 0.6922 | 0.2483 | Constant prediction of Radiant win frequency |
-| **(b) Hero Win Rate Sum** | 54.81% | 0.5519 | 0.6908 | 0.2481 | Sum of individual hero baseline win rates |
-| **(c) Matchup-Only Score** | 52.79% | 0.5484 | 0.6917 | 0.2486 | Pairwise counter scores without nonlinear model |
-| **(d) Standalone LightGBM** | 55.48% | 0.5694 | 0.6872 | 0.2468 | Gradient boosted tree on draft hero vectors |
-| **(e) Full Learned Combiner** | **55.52%** | **0.5757** | **0.6865** | **0.2467** | **Stacked Logistic Regression combining (b)+(c)+(d) + shrinkage** |
+### Data
 
-*Full metrics and calibration artifacts: [`ml_pipeline/reports/metrics.json`](ml_pipeline/reports/metrics.json) and [`ml_pipeline/reports/calibration_curve.png`](ml_pipeline/reports/calibration_curve.png).*
+1,810,570 public ranked matches collected from OpenDota into PostgreSQL, each tagged with the patch it was played on.
 
-### Ablation Study Summary ([`ml_pipeline/reports/ablation.md`](ml_pipeline/reports/ablation.md))
-- **Baseline LightGBM**: ROC-AUC 0.5694
-- **+ Empirical-Bayes Shrinkage ($k=20.0$)**: Prevents overfitting to rare matchups; stabilizes score distribution.
-- **+ Learned Stacking Combiner**: Lifts ROC-AUC to **0.5757** and drops Log-Loss to **0.6865** (the strongest configuration tested).
+| Split | Matches |
+| :--- | ---: |
+| Training, patch 7.41 (weight 0.1) | 1,566,262 |
+| Training, patch 7.42 | 219,878 |
+| Validation | 24,430 |
+| Release-test holdout (ranked All Pick 7.42, collected separately) | 3,360 |
 
----
+Previous-patch matches stay in training at one tenth of the weight of current-patch matches. Weights of 0.3 and 1.0 failed the release test.
 
-## 3. Repository Structure
+### Model
 
-```
-Dota-drafter/
-├── backend/
-│   ├── app/
-│   │   ├── config.py           # Pydantic BaseSettings (CORS, cache size, ports)
-│   │   ├── logger.py           # Structured JSON logging
-│   │   ├── schemas.py          # Request/response validation schemas
-│   │   ├── model_loader.py     # Versioned model artifact manager & hot reload
-│   │   ├── scoring.py          # Shrinkage math, ranking, & role inference
-│   │   ├── hero_knowledge.py   # Tactical counter & synergy explanation generation
-│   │   ├── cache.py            # Thread-safe LRU response caching
-│   │   └── routes/             # Modular routes: /suggest, /heroes, /health
-│   ├── model/                  # Versioned model artifacts (v2.2.0/)
-│   └── Dockerfile              # Production FastAPI container
-├── frontend/                   # React 18 + Vite frontend
-│   ├── src/
-│   │   ├── Dota2Drafter.jsx    # UI: hero picker, ban dock, role filters, confidence
-│   │   └── App.jsx
-│   └── Dockerfile              # Nginx production frontend container
-├── ml_pipeline/
-│   ├── prepare_data.py         # 5v5 validation, clean CSV creation
-│   ├── train.py                # Leakage-free training with shrinkage & stacking
-│   ├── evaluate.py             # Strict temporal evaluation & baseline benchmarking
-│   ├── training_config.json    # Hyperparameters, decay rates, shrinkage priors
-│   └── reports/                # metrics.json, ablation.md, calibration_curve.png
-├── scripts/                    # Operational automation
-│   ├── patch_aware_collector.py# Rate-limited OpenDota match ingest daemon
-│   ├── orchestrator.py         # Automated retraining and hot reload coordinator
-│   └── lifecycle_manager.py    # Postgres patch metadata state tracking
-├── notebooks/
-│   └── exploration.ipynb       # Interactive pipeline demonstration notebook
-├── tests/
-│   ├── fixtures/               # Hermetic 1,500 match offline dataset
-│   ├── test_scoring.py         # Unit tests (shrinkage math, recency, bounds)
-│   ├── test_leakage.py         # Formal no-leakage temporal split tests
-│   └── test_api.py             # API integration, validation & role-aware tests
-├── Makefile                    # Unified developer task runner
-├── pyproject.toml              # Ruff & Mypy configurations
-├── pytest.ini                  # Pytest runner settings
-└── docker-compose.yml          # Multi-container local production stack
-```
+Two parts:
 
----
+1. **A LightGBM model that reads partial drafts.** During training, heroes are hidden at random, so it learns to predict from any point in the draft, not only from finished drafts.
+2. **A logistic combiner** that joins the LightGBM output with counted tables: hero-vs-hero matchups, same-team pair synergy, and each hero's own winrate on the patch.
 
-## 4. Quickstart Guide
+Because the combiner is linear, every prediction splits exactly into its parts. That split is what the Review and Drafter pages show.
 
-### Option A: Docker Compose (Recommended)
-Launch the entire system (FastAPI backend, React frontend, PostgreSQL, Prometheus, Grafana):
+| Part | Learned weight |
+| :--- | ---: |
+| Matchups | +2.76 |
+| Synergy | +2.04 |
+| Whole-draft model | +0.76 |
+| Hero strength | +0.25 |
+| Side (Radiant or Dire, when known) | +0.03 |
+| Draft progress | −0.06 |
+
+On the validation set the combined model reaches 54.9% accuracy and ROC AUC 0.566. Draft-only prediction has a low ceiling: the draft sets up the game, and the players decide it.
+
+### The release test
+
+A new model ships only if it beats the live one. Both models predict every holdout match at every point of the draft (1 to 10 heroes revealed). The test looks at mid-draft, 5 to 8 heroes revealed, where a suggestion can still change the outcome, and uses a paired bootstrap over matches for the interval.
+
+| Mid-draft measure | v2026.12.07 | Previous model | Rule | Result |
+| :--- | ---: | ---: | :--- | :--- |
+| Log loss | 0.6810 | 0.6829 | Difference −0.0019, 95% interval −0.0035 to −0.0002: entirely below zero | Pass |
+| Calibration error (ECE) | 0.021 | 0.013 | At most 0.030 | Pass |
+
+The gain is small because a draft decides only a few points of win chance. The new model's calibration error is higher than the old one's but inside the limit.
+
+### Limitations
+
+- The draft moves win chance by a few percentage points. Player skill, lanes and the game itself decide the rest.
+- Trained on ranked All Pick. Other modes get a warning; turbo and unranked matches are refused.
+- All skill brackets are pooled. A pick that works in high brackets may not work in yours.
+- Rare hero pairs have few games behind them; suggestions resting on them are marked low confidence.
+- Items, roles played and timings are not inputs. Only the heroes and, when known, the side.
+- Old matches are scored with the current patch's model.
+
+## Running it locally
+
+Backend (Python 3.11):
 
 ```bash
-docker compose up --build
-```
-- Frontend UI: `http://localhost:3000`
-- Backend API Docs: `http://localhost:8000/docs`
-- Health & Freshness: `http://localhost:8000/health`
-
-### Option B: Local Development
-```bash
-# 1. Install dependencies
 pip install -r requirements.txt
-cd frontend && npm install && cd ..
-
-# 2. Run unit & integration test suite (20 tests)
-make test
-
-# 3. Start backend locally
-uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
-
-# 4. Start frontend
-cd frontend && npm run dev
+uvicorn app.main:app --app-dir backend --port 8000
 ```
 
----
+The API loads the newest model folder in `backend/model/`. Set `MODEL_VERSION=latest` to download the newest GitHub release instead.
 
-## 5. Development Makefile Targets
+Frontend (Node 20 or later), in a second terminal:
 
-| Target | Description |
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Vite serves the site on http://localhost:5173 and forwards `/api` to the backend. For a deployed frontend, set `VITE_API_URL` to the API's address.
+
+Tests:
+
+```bash
+python -m pytest          # backend and pipeline
+cd frontend && npm test   # input parsing
+```
+
+## API
+
+| Endpoint | What it returns |
 | :--- | :--- |
-| `make test` | Runs the full 20-test Pytest test suite offline using fixture data |
-| `make lint` | Runs Ruff linter across `backend`, `ml_pipeline`, `tests`, `scripts` |
-| `make data` | Prepares raw match records into clean 5v5 dataset via `ml_pipeline/prepare_data.py` |
-| `make train`| Trains LightGBM model, shrinks matrices, and fits stacking combiner |
-| `make eval` | Runs strict time-based evaluation and writes `metrics.json` |
-| `make up`   | Starts full stack in Docker Compose |
-| `make down` | Gracefully shuts down Docker Compose containers |
+| `GET /heroes` | All 127 heroes with Valve IDs, attribute, roles and image links |
+| `POST /review` | Win chance after each pick for one side, each pick's rank, and the top alternatives with their breakdowns |
+| `POST /suggest` | Ranked suggestions for the next pick, per position, with breakdowns and confidence |
+| `GET /model/report` | Data counts, learned weights, validation metrics and the release-test report |
+| `GET /health` | Status and the loaded model version |
 
----
+`POST /review` takes the picks in draft order:
 
-## 6. API Reference
-
-### `GET /heroes`
-Returns the canonical roster of 127 heroes with numeric IDs, attributes, roles, and image assets.
 ```json
-[
-  {
-    "id": 1,
-    "name": "Anti-Mage",
-    "attribute": "agi",
-    "roles": ["carry", "escape", "nuker"],
-    "image_url": "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/antimage.png"
-  }
-]
-```
-
-### `POST /suggest`
-Recommends optimal counter-picks with confidence, sample size, and tactical explanations.
-```json
-// Request
 {
-  "enemy": [14, 47, 35],      // Pudge, Viper, Sniper (or localized names)
-  "team": [5],                // Crystal Maiden
-  "bans": [74],               // Invoker
-  "role_aware": true
-}
-
-// Response
-{
-  "picks": [
-    {
-      "id": 1,
-      "name": "Anti-Mage",
-      "score": 0.5842,
-      "confidence": "high",
-      "sample_size": 182,
-      "roles": ["carry"],
-      "reasons": [
-        "Counters Viper (+3.4% matchup edge over 68 games)",
-        "Synergizes with Crystal Maiden (+2.1% win advantage)"
-      ],
-      "reason_details": [
-        {
-          "enemy": "Viper",
-          "how": "Anti-Mage drains Viper's mana pool, neutering Poison Attack.",
-          "tip": "Engage after Viper uses Nethertoxin; burn his mana pool quickly.",
-          "sample_size": 68
-        }
-      ]
-    }
-  ],
-  "roles_needed": ["carry", "offlane"],
-  "role_aware": true
+  "picks": [{ "hero": 91, "team": "radiant" }, { "hero": 71, "team": "dire" }],
+  "bans": [2, 14],
+  "side": "radiant",
+  "alternatives": 3
 }
 ```
 
----
+`POST /suggest` takes hero IDs or names:
 
-## 7. How to Retrain Models
+```json
+{ "team": ["Tidehunter", "Lion"], "enemy": ["Pudge", "Lina"], "bans": ["Juggernaut"], "side": "dire" }
+```
 
-1. **Collect fresh match data**:
-   ```bash
-   python scripts/patch_aware_collector.py --patch 7.35d --max-calls 100 --target 10000
-   ```
-2. **Train and version new model**:
-   ```bash
-   python ml_pipeline/train.py --input_csv data/clean_matches.csv --version v2.3.0
-   ```
-3. **Hot-reload running backend without downtime**:
-   ```bash
-   curl -X POST "http://localhost:8000/model/reload?version=v2.3.0"
-   ```
+Interactive documentation is at `/docs` on a running API.
 
----
+## Retraining
 
-## 8. License & Valve Notice
+A GitHub Actions workflow (`.github/workflows/daily_retrain.yml`) runs every three days:
 
-- Code released under the [MIT License](LICENSE).
-- **Dota 2** and all related assets, hero names, and iconography are registered trademarks of **Valve Corporation**. This project is an independent educational/research analysis tool.
+1. collects new ranked matches from OpenDota into PostgreSQL;
+2. trains a new model on all of them (`scripts/train_from_psql.py`), holding out the newest clean current-patch matches;
+3. runs the release test against the live model (`ml_pipeline/gate.py`);
+4. only if it passes, publishes the model as a GitHub release (`model-<version>`, asset `model.tar.gz`) and asks the API to reload.
+
+A failed release test publishes nothing, so the live model never gets worse on the test.
+
+## Repository
+
+```
+backend/        FastAPI app: routes, scoring, review logic, model loader; model/ holds the bundled model
+frontend/       React + Vite site: Review, Drafter and Research pages
+ml_pipeline/    training, partial-draft data, metrics and the release test
+scripts/        match collection, holdout collection, training from PostgreSQL
+tests/          pytest suite
+bot/            Telegram bot
+```
+
+## License and Valve notice
+
+Code under the [MIT License](LICENSE). Dota 2, hero names and hero images are trademarks and property of Valve Corporation. This is a fan project, not affiliated with Valve. Match data comes from the [OpenDota API](https://docs.opendota.com/).
