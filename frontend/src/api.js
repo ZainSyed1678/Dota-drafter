@@ -12,7 +12,7 @@ async function call(path, body) {
     let detail = `${res.status} ${res.statusText}`
     try {
       const j = await res.json()
-      detail = typeof j.detail === 'string' ? j.detail : (j.detail?.[0]?.msg || detail)
+      detail = j.details?.join('; ') || (typeof j.detail === 'string' ? j.detail : j.detail?.[0]?.msg) || j.message || detail
     } catch { /* not JSON */ }
     throw new Error(detail)
   }

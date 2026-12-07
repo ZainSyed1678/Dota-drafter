@@ -1,3 +1,4 @@
+import asyncio
 import os
 import threading
 import time
@@ -7,6 +8,8 @@ import telebot
 
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://127.0.0.1:8000")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
+ADMIN_API_KEY = os.environ.get("ADMIN_API_KEY", "")
+SITE_URL = "https://dota-drafter-rho.vercel.app"
 
 _bot_instance = None
 _lock_socket = None
@@ -85,6 +88,13 @@ def create_bot(token: str):
     def check_matches(message):
         bot.reply_to(message, "🔍 Querying match collection and database statistics...")
         stats = fetch_database_and_model_stats()
+        if not isinstance(stats.get("total_matches"), int) or not stats.get("total_matches"):
+            bot.reply_to(message, "⚠️ The match database is not connected on this server (DATABASE_URL not set), so there are no collection stats to show. Use `/model` for the live model's data.", parse_mode="Markdown")
+            return
+        try:
+            current_patch = requests.get(f"{BACKEND_URL}/health", timeout=10).json().get("data_freshness", {}).get("latest_patch")
+        except Exception:
+            current_patch = None
 
         total_matches = stats.get("total_matches", "Unknown")
         total_str = f"{total_matches:,}" if isinstance(total_matches, int) else str(total_matches)
@@ -92,7 +102,7 @@ def create_bot(token: str):
 
         patch_lines = []
         for p, cnt in patches.items():
-            badge = "🔥 Active" if p == "7.35f" else "📦 Historical"
+            badge = "🔥 Active" if p == current_patch else "📦 Historical"
             patch_lines.append(f"  • *Patch {p}:* `{cnt:,}` ({badge})")
         patches_text = "\n".join(patch_lines) if patch_lines else "  • No patch breakdown available"
 
@@ -116,7 +126,7 @@ def create_bot(token: str):
             f"• *Run Status:* `{status}`\n"
             f"• *Run Time:* `{start_time}`\n"
             "━━━━━━━━━━━━━━━━━━━━━\n"
-            "💡 Older matches are preserved while new patch matches receive higher recency weight."
+            "💡 Previous-patch matches stay in training at one tenth of the weight of current-patch matches."
         )
         bot.reply_to(message, report, parse_mode="Markdown")
 
@@ -126,7 +136,7 @@ def create_bot(token: str):
 
         # 1. Model Status from backend
         model_version = "Unknown"
-        active_patch = "7.35f"
+        active_patch = "unknown"
         trained_matches = 0
         accuracy = 0.0
         roc_auc = 0.0
@@ -134,17 +144,17 @@ def create_bot(token: str):
         loaded_at = "Unknown"
 
         try:
-            r = requests.get(f"{BACKEND_URL}/model/status", timeout=4)
+            r = requests.get(f"{BACKEND_URL}/model/status", timeout=10)
             if r.status_code == 200:
                 mdata = r.json()
                 model_version = mdata.get("version", "Unknown")
                 loaded_at = mdata.get("loaded_at", "Unknown")
                 freshness = mdata.get("data_freshness", {})
-                active_patch = freshness.get("latest_patch", "7.35f")
+                active_patch = freshness.get("latest_patch", "unknown")
                 trained_matches = freshness.get("match_count", 0)
                 model_latest_match_id = freshness.get("latest_match_id", 0)
 
-                test_m = mdata.get("test_metrics", {})
+                test_m = mdata.get("validation_metrics", {}).get("combined") or mdata.get("test_metrics", {})
                 accuracy = test_m.get("accuracy", 0.0)
                 roc_auc = test_m.get("roc_auc", 0.0)
         except Exception:
@@ -164,7 +174,7 @@ def create_bot(token: str):
         else:
             freshness_status = "🟢 Model is operational."
 
-        trained_str = f"{trained_matches:,}" if trained_matches else "100,000 (Target)"
+        trained_str = f"{trained_matches:,}" if trained_matches else "unknown"
 
         report = (
             "🧠 *Drafter Model Status & Freshness*\n"
@@ -172,15 +182,15 @@ def create_bot(token: str):
             f"• *Model Version:* `{model_version}`\n"
             f"• *Active Patch:* `{active_patch}`\n"
             f"• *Trained On:* `{trained_str} matches`\n"
-            f"• *Test Accuracy:* `{accuracy * 100:.2f}%`\n"
-            f"• *Test ROC-AUC:* `{roc_auc:.4f}`\n"
+            f"• *Validation Accuracy:* `{accuracy * 100:.2f}%`\n"
+            f"• *Validation ROC-AUC:* `{roc_auc:.4f}`\n"
             f"• *Last Loaded:* `{loaded_at}`\n\n"
             "🔄 *Match Freshness Check:*\n"
             f"• *Latest Match in Model:* `{model_latest_match_id or 'N/A'}`\n"
             f"• *Latest Match in Database:* `{db_max_match_id or 'N/A'}`\n"
             f"• *Freshness:* {freshness_status}\n"
             "━━━━━━━━━━━━━━━━━━━━━\n"
-            "💡 Retrained daily at 00:00 UTC. Use `/deploy` to hot-reload."
+            f"💡 Retrained every 3 days; a new model ships only if it passes the release test. Details: {SITE_URL}/research"
         )
         bot.reply_to(message, report, parse_mode="Markdown")
 
@@ -260,7 +270,10 @@ def create_bot(token: str):
     def deploy_models(message):
         bot.reply_to(message, "🔄 Telling backend to hot-reload models...")
         try:
-            resp = requests.post(f"{BACKEND_URL}/model/reload", timeout=10)
+            if not ADMIN_API_KEY:
+                bot.reply_to(message, "⚠️ Reload is disabled: ADMIN_API_KEY is not set on this server. New models are loaded automatically when a release passes the release test.")
+                return
+            resp = requests.post(f"{BACKEND_URL}/model/reload", headers={"X-Admin-Key": ADMIN_API_KEY}, timeout=60)
             if resp.status_code == 200:
                 bot.reply_to(
                     message, "✅ *SUCCESS!* Backend hot-reloaded updated model weights with zero downtime!", parse_mode="Markdown"
@@ -283,22 +296,33 @@ def create_bot(token: str):
 
         enemy_names = [x.strip() for x in args.split(",") if x.strip()]
         try:
-            resp = requests.post(f"{BACKEND_URL}/suggest", json={"team": [], "enemy": enemy_names}, timeout=5)
+            resp = requests.post(f"{BACKEND_URL}/suggest", json={"team": [], "enemy": enemy_names}, timeout=30)
             if resp.status_code == 200:
                 picks = resp.json().get("picks", [])[:5]
                 lines = []
                 for p in picks:
-                    lines.append(f"• *{p['name']}* (Score: `{p['score']}`)")
+                    wp = p.get("win_probability")
+                    gain = (p.get("breakdown") or {}).get("gain")
+                    detail = f"`{wp * 100:.1f}%` win chance" if wp is not None else f"score `{p['score']}`"
+                    if gain is not None:
+                        detail += f", {gain:+.1f} vs average pick"
+                    lines.append(f"• *{p['name']}*: {detail}")
                 text = (
                     f"⚔️ *Top Counters Against {', '.join(enemy_names)}:*\n"
                     "━━━━━━━━━━━━━━━━━━━━━\n"
                     + "\n".join(lines)
                     + "\n"
-                    "━━━━━━━━━━━━━━━━━━━━━"
+                    "━━━━━━━━━━━━━━━━━━━━━\n"
+                    f"Full draft with your team and bans: {SITE_URL}/drafter"
                 )
                 bot.reply_to(message, text, parse_mode="Markdown")
             else:
-                bot.reply_to(message, f"❌ Suggest error: {resp.status_code} - {resp.text}")
+                try:
+                    body = resp.json()
+                    detail = "; ".join(body.get("details") or []) or body.get("detail") or body.get("message") or resp.text
+                except Exception:
+                    detail = resp.text
+                bot.reply_to(message, f"❌ {detail}")
         except Exception as e:
             bot.reply_to(message, f"❌ Could not query suggestions: {e}")
 
@@ -324,7 +348,7 @@ async def process_telegram_webhook(request):
         data = await request.json()
         update = telebot.types.Update.de_json(data)
         if update:
-            _bot_instance.process_new_updates([update])
+            await asyncio.to_thread(_bot_instance.process_new_updates, [update])
         return {"status": "ok"}
     except Exception as e:
         print(f"Error processing telegram webhook: {e}")
@@ -354,13 +378,16 @@ def start_bot_service(token: str):
 
     if public_url:
         webhook_url = f"{public_url.rstrip('/')}/telegram/webhook"
-        try:
-            bot.remove_webhook()
-            bot.set_webhook(url=webhook_url, drop_pending_updates=True)
-            print(f"Telegram Bot enabled via Webhook on {webhook_url} (409 polling conflicts permanently avoided)")
-            return None
-        except Exception as e:
-            print(f"Failed to set webhook on {webhook_url}: {e}. Falling back to polling.")
+        # Restarts overlap on Render, so Telegram can answer 409/429 for a moment: retry first
+        for attempt in range(5):
+            try:
+                bot.set_webhook(url=webhook_url, drop_pending_updates=False)
+                print(f"Telegram Bot enabled via Webhook on {webhook_url}")
+                return None
+            except Exception as e:
+                print(f"set_webhook attempt {attempt + 1} failed: {e}")
+                time.sleep(2 * (attempt + 1))
+        print(f"Failed to set webhook on {webhook_url}. Falling back to polling.")
 
     # Local fallback: Polling with lock and 409 conflict backoff
     if not acquire_bot_lock():
@@ -398,4 +425,7 @@ def start_bot_service(token: str):
 
 
 def start_bot_thread(token: str):
-    return start_bot_service(token)
+    """Set up the bot without holding up app startup (webhook retries can take a few seconds)."""
+    t = threading.Thread(target=start_bot_service, args=(token,), daemon=True)
+    t.start()
+    return t
