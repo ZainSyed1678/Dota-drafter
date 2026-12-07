@@ -1,0 +1,245 @@
+import { useEffect, useState } from 'react'
+import { navigate, signed, useHeroes } from '../shared.js'
+import { review as postReview } from '../api.js'
+import { clock, getMatch, getRecentMatches, parseInput } from '../opendota.js'
+import Hero from '../components/Hero.jsx'
+import Runner, { FactorKey } from '../components/Runner.jsx'
+import StepChart from '../components/StepChart.jsx'
+import './review.css'
+
+const EXAMPLES = [{ id: '9124920727', side: 'radiant', note: 'Radiant won. One pick moved the estimate more than two points.' }]
+const pct = (p) => `${(100 * p).toFixed(1)}%`
+const cap = (s) => s[0].toUpperCase() + s.slice(1)
+
+function MatchForm({ big, initial = '' }) {
+  const [text, setText] = useState(initial)
+  const [bad, setBad] = useState(false)
+  function submit(e) {
+    e.preventDefault()
+    const q = parseInput(text)
+    if (!q) return setBad(true)
+    setBad(false)
+    navigate(q.kind === 'match' ? `/?match=${q.id}` : `/?player=${q.id}`)
+  }
+  return (
+    <form className={`mform${big ? ' big' : ''}`} onSubmit={submit} role="search">
+      <label className={big ? '' : 'sr'} htmlFor={big ? 'm-big' : 'm-top'}>Match ID or profile link</label>
+      <div>
+        <input id={big ? 'm-big' : 'm-top'} value={text} onChange={(e) => setText(e.target.value)}
+          placeholder="Match ID, match link or profile link" aria-invalid={bad} aria-describedby={bad ? 'm-bad' : undefined}
+          autoComplete="off" spellCheck="false" />
+        <button type="submit">Review draft</button>
+      </div>
+      {bad && <p id="m-bad" className="bad">Paste a match ID like 9124920727, or a link to a match or profile on OpenDota, Dotabuff or Stratz.</p>}
+    </form>
+  )
+}
+
+function Intro() {
+  const { byId } = useHeroes()
+  return (
+    <section className="intro">
+      <h1>See which picks won or lost your draft</h1>
+      <p className="lede">Paste a ranked All Pick match. The model estimates your team's win chance after every pick, ranks each of your picks against every hero you could have taken, and shows its top alternatives with the counted games behind them.</p>
+      <MatchForm big />
+      <h2>Try an example</h2>
+      <ul className="examples">
+        {EXAMPLES.map((x) => (
+          <li key={x.id}><a href={`/?match=${x.id}&side=${x.side}`} onClick={(e) => { e.preventDefault(); navigate(`/?match=${x.id}&side=${x.side}`) }}>
+            Match {x.id}, {cap(x.side)} side</a><span className="mut"> · {x.note}</span></li>
+        ))}
+      </ul>
+      {!Object.keys(byId).length && <p className="loading">Loading heroes…</p>}
+    </section>
+  )
+}
+
+function PlayerMatches({ account }) {
+  const { byId } = useHeroes()
+  const [state, setState] = useState({ loading: true })
+  useEffect(() => {
+    let live = true
+    getRecentMatches(account).then((list) => live && setState({ list }), (e) => live && setState({ error: e.message }))
+    return () => { live = false }
+  }, [account])
+  if (state.loading) return <p className="loading pad">Loading recent matches for player {account}…</p>
+  if (state.error) return <div className="pad"><p className="msg err">{state.error}</p></div>
+  return (
+    <section className="pad">
+      <h1 className="h1">Recent matches, player {account}</h1>
+      <p className="mut sub">Pick a match to review it from that player's side. Only ranked matches can be reviewed.</p>
+      <table className="picks recent">
+        <thead><tr><th>Hero</th><th>Result</th><th>Mode</th><th className="n">Length</th><th className="n">Played</th><th /></tr></thead>
+        <tbody>
+          {state.list.map((m) => {
+            const side = m.radiant ? 'radiant' : 'dire'
+            const ok = m.ranked && m.mode !== 'Turbo'
+            return (
+              <tr key={m.id}>
+                <td><Hero hero={byId[m.hero]} /></td>
+                <td className={m.won ? 'rad' : 'dir'}>{m.won ? 'Won' : 'Lost'} as {cap(side)}</td>
+                <td>{m.ranked ? m.mode : `${m.mode}, unranked`}</td>
+                <td className="n">{clock(m.duration)}</td>
+                <td className="n mut">{new Date(m.start * 1000).toLocaleDateString()}</td>
+                <td className="n">{ok
+                  ? <a href={`/?match=${m.id}&side=${side}`} onClick={(e) => { e.preventDefault(); navigate(`/?match=${m.id}&side=${side}`) }}>Review</a>
+                  : <span className="mut">Not reviewable</span>}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
+function Alternatives({ step, heroes }) {
+  const picked = heroes[step.hero]
+  const rows = [
+    ...step.alternatives.map((a) => ({ ...a, p: a.win_prob, picked: false })),
+    { hero: step.hero, p: step.win_prob_after, picked: true, ...step.why },
+  ].sort((a, b) => b.p - a.p)
+  const top = rows.slice(0, 3)
+  const pickRow = top.find((r) => r.picked) ? null : rows.find((r) => r.picked)
+  return (
+    <>
+      <div className="h3row"><h3>At P{step.order + 1}, the model's top choices</h3><FactorKey /></div>
+      {top.map((r, i) => (
+        <Runner key={r.hero} rank={r.picked ? step.rank : i + 1} hero={heroes[r.hero]} winProb={r.p}
+          sub={r.picked ? `${step.rank} of ${step.pool_size}` : `${signed(r.gain)} vs ${picked?.name}`} breakdown={r} heroes={heroes}>
+          {r.picked && <span className="tag">picked</span>}
+        </Runner>
+      ))}
+      {pickRow && (
+        <Runner rank={step.rank} hero={picked} winProb={pickRow.p} sub={`${step.rank} of ${step.pool_size}`} breakdown={pickRow} heroes={heroes}>
+          <span className="tag">picked</span>
+        </Runner>
+      )}
+    </>
+  )
+}
+
+function Result({ match, side, data }) {
+  const { byId } = useHeroes()
+  const steps = data.steps
+  const ours = steps.filter((s) => s.ours)
+  const biggestOurs = ours.reduce((b, s) => (Math.abs(s.swing) > Math.abs(b.swing) ? s : b), ours[0])
+  const [sel, setSel] = useState(biggestOurs.order)
+  const selected = steps[sel]
+  const other = side === 'radiant' ? 'dire' : 'radiant'
+  const won = match.radiantWin === (side === 'radiant')
+  const sideLink = (s) => `/?match=${match.id}&side=${s}`
+
+  return (
+    <div className="review">
+      <section className="match">
+        <div>
+          <h1>{cap(side)}'s draft, match {match.id}</h1>
+          <p>{match.mode} · <b className={won ? 'rad' : 'dir'}>{cap(side)} {won ? 'won' : 'lost'}</b> in {clock(match.duration)} ·{' '}
+            <a href={`https://www.opendota.com/matches/${match.id}`} target="_blank" rel="noreferrer">OpenDota</a></p>
+          <div className="seg side">Reviewed side<div>
+            {['radiant', 'dire'].map((s) => (
+              <button key={s} className={s[0]} aria-pressed={side === s} onClick={() => side !== s && navigate(sideLink(s))}>{cap(s)}</button>
+            ))}
+          </div></div>
+        </div>
+        <div className="wc">
+          <span className="lab">Estimated win chance, first pick to last</span>
+          <span className="from">{pct(data.start_win_prob)}</span>
+          <svg width="34" height="14" viewBox="0 0 34 14" aria-label="to"><path d="M0 7h30M24 1l6 6-6 6" fill="none" stroke="#95a3b0" strokeWidth="1.5" /></svg>
+          <span className={`to ${data.final_win_prob >= data.start_win_prob ? 'rad' : 'dir'}`}>{(100 * data.final_win_prob).toFixed(1)}<small>%</small></span>
+        </div>
+      </section>
+      {match.notice && <p className="msg warn pad-x">{match.notice}</p>}
+
+      <section className="halves" aria-label="Teams">
+        {['radiant', 'dire'].map((t) => (
+          <div key={t} className={`half ${t[0]}`}>
+            <h2 className={t === 'radiant' ? 'rad' : 'dir'}>{cap(t)} <span>{t === side ? 'reviewed side' : 'opponent'}</span></h2>
+            <div className="slots">
+              {steps.filter((s) => s.team === t).map((s) => (
+                <div key={s.order} className="slot">
+                  <img src={byId[s.hero]?.portrait} alt="" />
+                  <div><b>{byId[s.hero]?.name}</b><i>P{s.order + 1}</i></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <div className="cols">
+        <div>
+          <h3>Every pick, in draft order</h3>
+          <div className="scroll">
+            <table className="picks">
+              <thead><tr><th>Pick</th><th>Hero</th><th>Team</th><th className="n">Win chance</th><th className="n">Change</th><th className="n">Model rank</th></tr></thead>
+              <tbody>
+                {steps.map((s) => {
+                  const isSel = s.order === sel
+                  const w = Math.min(28, Math.round(Math.abs(s.swing) * 10))
+                  return (
+                    <tr key={s.order} className={`${isSel ? 'sel' : ''}${s.ours ? ' ours' : ''}`}>
+                      <td className="code">{s.ours
+                        ? <button onClick={() => setSel(s.order)} aria-pressed={isSel} aria-label={`Show alternatives at pick ${s.order + 1}`}>P{s.order + 1}</button>
+                        : `P${s.order + 1}`}</td>
+                      <td><Hero hero={byId[s.hero]}>{s.order === data.biggest_swing && <span className="tag">biggest swing</span>}</Hero></td>
+                      <td className={`team ${s.team === 'radiant' ? 'rad' : 'dir'}`}>{cap(s.team)}</td>
+                      <td className="n">{pct(s.win_prob_after)}</td>
+                      <td className="n"><span className="chg"><span className="bar" aria-hidden="true">
+                        <i style={s.swing >= 0 ? { left: '50%', width: w, background: 'var(--rad)' } : { right: '50%', width: w, background: 'var(--dir)' }} />
+                      </span>{signed(s.swing)}</span></td>
+                      <td className={`n${s.ours ? '' : ' mut'}`}>{s.ours ? `${s.rank} of ${s.pool_size}` : 'their pick'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {match.bans.length > 0 && (
+            <div className="bans">Bans
+              {match.bans.map((b) => <img key={b} src={byId[b]?.icon} alt={byId[b]?.name} title={byId[b]?.name} width="22" height="22" />)}
+              <span>{match.bans.map((b) => byId[b]?.name).join(', ')}</span>
+            </div>
+          )}
+          <p className="mut note">Change is in percentage points of {cap(side)}'s win chance. {cap(other)} picks lower it when they help {cap(other)}. Select one of your picks (P-codes) to see the alternatives there.</p>
+        </div>
+        <div>
+          <h3>Win chance by pick</h3>
+          <StepChart steps={steps} start={data.start_win_prob} biggest={data.biggest_swing} heroes={byId} />
+          <Alternatives step={selected} heroes={byId} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function MatchReview({ id, side: wantSide }) {
+  const [state, setState] = useState({ loading: 'Loading the match from OpenDota…' })
+  useEffect(() => {
+    let live = true
+    getMatch(id)
+      .then((match) => {
+        const side = wantSide === 'dire' ? 'dire' : 'radiant'
+        if (live) setState({ loading: 'Scoring every pick…', match, side })
+        return postReview({ picks: match.picks, bans: match.bans, side }).then((data) => live && setState({ match, side, data }))
+      })
+      .catch((e) => live && setState({ error: e.message.includes('fetch') ? 'Could not reach the server. It may be waking up; try again in a minute.' : e.message }))
+    return () => { live = false }
+  }, [id, wantSide])
+  if (state.error) return <div className="pad"><p className="msg err">{state.error}</p></div>
+  if (state.loading) return <p className="loading pad" role="status">{state.loading}</p>
+  return <Result key={`${id}-${state.side}`} {...state} />
+}
+
+export default function Review({ setSlot, search }) {
+  const q = new URLSearchParams(search)
+  const match = q.get('match'), player = q.get('player')
+  useEffect(() => {
+    setSlot(match || player ? <MatchForm key={match || player} initial={match || ''} /> : null)
+    return () => setSlot(null)
+  }, [setSlot, match, player])
+  if (match) return <MatchReview key={`${match}-${q.get('side')}`} id={match} side={q.get('side')} />
+  if (player) return <PlayerMatches key={player} account={player} />
+  return <Intro />
+}

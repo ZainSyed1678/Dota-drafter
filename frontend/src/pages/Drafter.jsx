@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { signed, useHeroes } from '../shared.js'
+import { suggest } from '../api.js'
+import Runner, { FactorKey } from '../components/Runner.jsx'
+import './drafter.css'
+
+const CDN = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/icons'
+const ATTRS = [['str', 'Strength', 'hero_strength'], ['agi', 'Agility', 'hero_agility'],
+  ['int', 'Intelligence', 'hero_intelligence'], ['all', 'Universal', 'hero_universal']]
+const ROLES = [['all', 'Any role'], ['carry', 'Pos 1'], ['mid', 'Pos 2'], ['offlane', 'Pos 3'], ['soft_support', 'Pos 4'], ['hard_support', 'Pos 5']]
+const TARGETS = [['ally', 'Your team'], ['enemy', 'Enemy'], ['bans', 'Ban']]
+const LIMIT = { ally: 5, enemy: 5, bans: 14 }
+
+/** Available heroes matching the typed text, names that start with it first. */
+function findHeroes(list, used, query) {
+  if (!query) return []
+  const all = list.filter((h) => !used.has(h.id) && matches(h.name, query))
+  const pre = all.filter((h) => h.name.toLowerCase().startsWith(query))
+  return [...pre, ...all.filter((h) => !pre.includes(h))]
+}
+
+/** Dota's hero-grid search: the typed text matches the start of the name or of any word in it. */
+function matches(name, q) {
+  const n = name.toLowerCase()
+  return n.startsWith(q) || n.split(/[\s-]+/).some((w) => w.startsWith(q))
+}
+
+function Slot({ hero, team, onRemove }) {
+  if (!hero) return <div className="dslot empty"><i>Open</i></div>
+  return (
+    <div className={`dslot ${team}`}>
+      <img src={hero.portrait} alt="" />
+      <div><b>{hero.name}</b><button onClick={onRemove} aria-label={`Remove ${hero.name}`}>×</button></div>
+    </div>
+  )
+}
+
+export default function Drafter({ setSlot }) {
+  const { list, byId } = useHeroes()
+  const [draft, setDraft] = useState({ ally: [], enemy: [], bans: [] })
+  const [side, setSide] = useState(null)
+  const [target, setTarget] = useState('ally')
+  const [role, setRole] = useState('all')
+  const [easy, setEasy] = useState(false)
+  const [q, setQ] = useState('')
+  const [res, setRes] = useState({})
+
+  const used = useMemo(() => new Set([...draft.ally, ...draft.enemy, ...draft.bans]), [draft])
+  const query = q.toLowerCase().trim()
+  const hits = useMemo(() => findHeroes(list, used, query), [list, used, query])
+  const first = hits[0]
+
+  function add(id, where) {
+    setDraft((d) => {
+      if ([...d.ally, ...d.enemy, ...d.bans].includes(id) || d[where].length >= LIMIT[where]) return d
+      return { ...d, [where]: [...d[where], id] }
+    })
+  }
+  const remove = (id, where) => setDraft((d) => ({ ...d, [where]: d[where].filter((x) => x !== id) }))
+
+  // side toggle in the top bar
+  useEffect(() => {
+    setSlot(
+      <div className="seg">Your side<div>
+        <button className="r" aria-pressed={side === 'radiant'} onClick={() => setSide('radiant')}>Radiant</button>
+        <button className="d" aria-pressed={side === 'dire'} onClick={() => setSide('dire')}>Dire</button>
+        <button aria-pressed={side === null} onClick={() => setSide(null)}>Unknown</button>
+      </div></div>,
+    )
+    return () => setSlot(null)
+  }, [setSlot, side])
+
+  // typing anywhere filters the grid; Enter adds the first match.
+  // The handler keeps its own copy of the text so fast typing never reads a stale render.
+  const live = useRef({})
+  useEffect(() => { live.current = { list, used, target } })
+  const typed = useRef('')
+  const type = (t) => { typed.current = t; setQ(t) }
+  useEffect(() => {
+    function onKey(e) {
+      if (e.target.closest?.('input, textarea, select, [contenteditable="true"]') || e.ctrlKey || e.metaKey) return
+      const t = typed.current
+      if (e.key === 'Escape') return type('')
+      if (e.key === 'Backspace') { e.preventDefault(); return type(t.slice(0, -1)) }
+      if (e.key === 'Enter') {
+        const { list: l, used: u, target: tg } = live.current
+        const f = findHeroes(l, u, t.toLowerCase().trim())[0]
+        if (!f) return // nothing typed: let a focused button handle Enter
+        e.preventDefault()
+        add(f.id, e.altKey ? 'bans' : e.shiftKey ? 'enemy' : tg)
+        return type('')
+      }
+      if (e.altKey || e.key.length !== 1 || !/[a-z' -]/i.test(e.key) || (e.key === ' ' && !t)) return
+      e.preventDefault()
+      type((t + e.key).slice(0, 24))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // suggestions refresh after every change; an older answer never replaces a newer one
+  const key = JSON.stringify([draft, side])
+  const full = draft.ally.length >= 5
+  const latest = useRef(key)
+  useEffect(() => {
+    latest.current = key
+    if (full) return
+    const t = setTimeout(() => {
+      suggest({ team: draft.ally, enemy: draft.enemy, bans: draft.bans, side })
+        .then((data) => key === latest.current && setRes({ key, data }))
+        .catch((e) => key === latest.current && setRes((r) => ({ ...r, key, error: e.message.includes('fetch') ? 'Could not reach the server. It may be waking up; suggestions will appear when it answers.' : e.message })))
+    }, 180)
+    return () => clearTimeout(t)
+  }, [key, full, draft, side])
+  const loading = !full && res.key !== key
+  const error = res.key === key ? res.error : null
+
+  const cands = full ? [] : (res.data?.categories?.[role] || []).filter((s) => !easy || s.difficulty === 'Easy').slice(0, 5)
+  const sugRank = Object.fromEntries(cands.map((s, i) => [s.id, i + 1]))
+  const where = (id) => draft.ally.includes(id) ? 'ally' : draft.enemy.includes(id) ? 'enemy' : draft.bans.includes(id) ? 'bans' : null
+  const status = !query ? 'Start typing a hero name. No need to click anywhere first.'
+    : hits.length ? `${hits.length} ${hits.length === 1 ? 'hero' : 'heroes'}, first is ${first.name}` : 'No available hero matches'
+
+  return (
+    <div className="drafter">
+      <section className="strip" aria-label="Draft">
+        <div className="grp">
+          <h2 className="rad">Your team <span>{draft.ally.length} of 5</span></h2>
+          <div className="dslots">{[0, 1, 2, 3, 4].map((i) => <Slot key={i} team="ally" hero={byId[draft.ally[i]]} onRemove={() => remove(draft.ally[i], 'ally')} />)}</div>
+        </div>
+        <div className="grp">
+          <h2 className="dir">Enemy <span>{draft.enemy.length} of 5</span></h2>
+          <div className="dslots">{[0, 1, 2, 3, 4].map((i) => <Slot key={i} team="enemy" hero={byId[draft.enemy[i]]} onRemove={() => remove(draft.enemy[i], 'enemy')} />)}</div>
+        </div>
+        <div className="grp bansgrp">
+          <h2>Bans <span>{draft.bans.length}</span></h2>
+          <div className="dbans">
+            {draft.bans.map((b) => (
+              <button key={b} onClick={() => remove(b, 'bans')} aria-label={`Remove ban ${byId[b]?.name}`} title={`${byId[b]?.name}: click to remove`}>
+                <img src={byId[b]?.icon} alt="" width="32" height="32" />
+              </button>
+            ))}
+            {draft.bans.length === 0 && <span className="mut none">None yet</span>}
+          </div>
+        </div>
+        {(draft.ally.length + draft.enemy.length + draft.bans.length > 0) &&
+          <button className="clear" onClick={() => { setDraft({ ally: [], enemy: [], bans: [] }); type('') }}>Clear draft</button>}
+      </section>
+
+      <div className="work">
+        <div>
+          <div className="find">
+            <div className="typed" aria-live="polite"><b className="q">{q}</b><span>{status}</span></div>
+            <input className="touchfind" value={q} placeholder="Hero name" aria-label="Find a hero" autoComplete="off"
+              onChange={(e) => type(e.target.value.slice(0, 24))}
+              onKeyDown={(e) => { if (e.key === 'Enter' && first) { add(first.id, target); type('') } }} />
+            <nav className="jump" aria-label="Jump to attribute">
+              {ATTRS.map(([k, label, icon]) => <a key={k} href={`#${k}`} title={label}><img src={`${CDN}/${icon}.png`} alt={label} width="20" height="20" /></a>)}
+            </nav>
+          </div>
+          <div className="hintrow">
+            <p className="hint"><kbd>Enter</kbd> adds the first match · <kbd>Shift</kbd>+<kbd>Enter</kbd> enemy · <kbd>Alt</kbd>+<kbd>Enter</kbd> ban · <kbd>Esc</kbd> clears</p>
+            <div className="seg target">Clicks add to<div>
+              {TARGETS.map(([k, label]) => <button key={k} aria-pressed={target === k} onClick={() => setTarget(k)}>{label}</button>)}
+            </div></div>
+          </div>
+          {ATTRS.map(([k, label, icon]) => {
+            const hs = list.filter((h) => h.attribute === k).sort((a, b) => a.name.localeCompare(b.name))
+            return (
+              <section key={k} id={k} className="attr" aria-label={label}>
+                <h3><img src={`${CDN}/${icon}.png`} alt="" width="18" height="18" />{label}<span>{hs.length}</span></h3>
+                <div className="cells">
+                  {hs.map((h) => {
+                    const w = where(h.id)
+                    const dim = (query && (w || !matches(h.name, query)))
+                    const cls = ['cell', w, dim && 'dim', first?.id === h.id && 'first', !w && sugRank[h.id] && 'sug'].filter(Boolean).join(' ')
+                    return (
+                      <button key={h.id} className={cls} disabled={!!w} title={h.name}
+                        aria-label={w ? `${h.name}, ${w === 'bans' ? 'banned' : w === 'ally' ? 'on your team' : 'on the enemy team'}` : `Add ${h.name}`}
+                        onClick={(e) => add(h.id, e.altKey ? 'bans' : e.shiftKey ? 'enemy' : target)}>
+                        <img src={h.portrait} alt="" loading="lazy" />
+                        {w === 'ally' && <em className="t a">Ally</em>}
+                        {w === 'enemy' && <em className="t e">Enemy</em>}
+                        {w === 'bans' && <em className="t b">Ban</em>}
+                        {!w && sugRank[h.id] && <em className="t s">{sugRank[h.id]}</em>}
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            )
+          })}
+          {!list.length && <p className="loading">Loading heroes…</p>}
+        </div>
+
+        <aside className="sugg" aria-label="Suggestions">
+          <h2>Best picks for your team <span className={`live${loading ? ' busy' : ''}`}>{loading ? 'Updating…' : 'Updated after every change'}</span></h2>
+          <div className="tabs" role="tablist" aria-label="Position">
+            {ROLES.map(([k, label]) => <button key={k} role="tab" aria-selected={role === k} onClick={() => setRole(k)}>{label}</button>)}
+          </div>
+          <div className="opts">
+            <label><input type="checkbox" checked={easy} onChange={(e) => setEasy(e.target.checked)} /> Beginner-friendly heroes only</label>
+            <span>Compared with the average available pick</span>
+          </div>
+          {full && <p className="msg">Your team is complete. Remove a hero to see suggestions again.</p>}
+          {error && <p className="msg err">{error}</p>}
+          {res.data && !full && !cands.length && <p className="msg">No beginner-friendly heroes in the top ten for this position. Turn the filter off to see them all.</p>}
+          <div className={loading && res.data ? 'stale' : ''}>
+            {cands.map((s, i) => (
+              <Runner key={s.id} rank={i + 1} hero={byId[s.id]} winProb={s.win_probability ?? 0.5 + s.score}
+                sub={s.breakdown ? `${signed(s.breakdown.gain)} vs average pick` : ''} breakdown={s.breakdown} heroes={byId}
+                games={s.sample_size} confidence={s.confidence} />
+            ))}
+          </div>
+          {cands.length > 0 && <div className="keyrow"><FactorKey /></div>}
+          {!res.data && loading && !error && <p className="loading">Scoring every hero…</p>}
+        </aside>
+      </div>
+    </div>
+  )
+}

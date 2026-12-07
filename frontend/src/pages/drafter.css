@@ -1,0 +1,94 @@
+/* draft strip stays pinned under the top bar while the grid scrolls */
+.strip {
+  display: flex; align-items: flex-end; gap: 28px; padding: 14px 40px; border-bottom: 1px solid var(--line);
+  background: var(--bg); position: sticky; top: 56px; z-index: 4; flex-wrap: wrap;
+}
+.grp h2 { font: 600 12px var(--cond); letter-spacing: .07em; text-transform: uppercase; margin-bottom: 7px; display: flex; gap: 8px; align-items: baseline; }
+.grp h2 span { font: 400 12px var(--body); letter-spacing: 0; text-transform: none; color: var(--mut); }
+.dslots { display: flex; gap: 6px; }
+.dslot { width: 104px; }
+.dslot img { width: 104px; height: 58px; object-fit: cover; }
+.dslot.ally img { border-bottom: 3px solid var(--rad); }
+.dslot.enemy img { border-bottom: 3px solid var(--dir); }
+.dslot div { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.dslot b { font: 600 13px var(--cond); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dslot div button { color: var(--mut); font-size: 16px; line-height: 1; padding: 0 4px; }
+.dslot div button:hover { color: var(--ink); }
+.dslot.empty { height: 82px; border: 1px dashed var(--line2); padding: 6px 8px; }
+.dslot.empty i { font-style: normal; font-size: 12px; color: #84909b; }
+.bansgrp { margin-left: auto; }
+.dbans { display: flex; gap: 5px; align-items: center; min-height: 32px; flex-wrap: wrap; max-width: 300px; }
+.dbans img { width: 32px; height: 32px; filter: grayscale(1); opacity: .6; }
+.dbans button:hover img { opacity: 1; filter: none; }
+.dbans .none { font-size: 12px; }
+.clear { font-size: 13px; color: var(--mut); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; padding-bottom: 30px; }
+.clear:hover { color: var(--ink); }
+
+.work { display: grid; grid-template-columns: minmax(0, 800px) minmax(320px, 1fr); gap: 40px; padding: 14px 40px 32px; align-items: start; }
+.find { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.typed { flex: 1; min-width: 0; height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--raise); border-radius: 4px; color: var(--mut); font-size: 14px; overflow: hidden; white-space: nowrap; }
+.typed .q { font: 700 19px var(--cond); color: var(--acc); letter-spacing: .02em; }
+.typed .q:empty { display: none; }
+.jump { display: flex; gap: 4px; }
+.jump a { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line2); border-radius: 4px; }
+.jump a:hover { border-color: var(--mut); }
+.hintrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.hint { font-size: 12px; color: var(--mut); }
+.hint kbd { font: 600 11px var(--cond); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 3px; padding: 0 5px; color: var(--ink); }
+.seg.target { font-size: 12px; }
+.seg.target button { padding: 3px 10px; font-size: 12px; }
+
+.attr { scroll-margin-top: 200px; }
+.attr h3 { display: flex; align-items: center; gap: 7px; font: 700 14px var(--cond); margin: 12px 0 6px; }
+.attr h3 span { font: 400 12px var(--body); color: var(--mut); }
+.cells { display: grid; grid-template-columns: repeat(auto-fill, 64px); gap: 3px; }
+.cell { position: relative; width: 64px; height: 36px; overflow: hidden; transition: filter .12s ease-out; }
+.cell img { width: 100%; height: 100%; object-fit: cover; }
+.cell:not(:disabled):hover img { filter: brightness(1.18); }
+.cell:disabled { opacity: 1; cursor: default; }
+.cell.dim { filter: grayscale(1) brightness(.35); }
+.cell.first::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--acc); }
+.cell .t { position: absolute; left: 0; bottom: 0; font: 600 10.5px/14px var(--cond); font-style: normal; padding: 0 4px; letter-spacing: .03em; text-transform: uppercase; }
+.cell.ally img, .cell.enemy img { opacity: .35; }
+.cell.bans img { filter: grayscale(1); opacity: .3; }
+.t.a { background: var(--rad); color: #141a04; }
+.t.e { background: var(--dir); color: #200a05; }
+.t.b { background: var(--f4); color: var(--ink); }
+.t.s { background: var(--acc); color: var(--bg); font-size: 11px; padding: 0 5px; }
+
+.sugg { border-left: 1px solid var(--line); padding-left: 28px; position: sticky; top: 196px; }
+.sugg h2 { font: 700 17px var(--cond); display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.live { display: inline-flex; align-items: center; gap: 6px; font: 400 12px var(--body); color: var(--mut); }
+.live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--rad); }
+.live.busy::before { background: var(--acc); }
+.tabs { display: flex; margin: 10px 0 8px; border-bottom: 1px solid var(--line2); overflow-x: auto; }
+.tabs button { padding: 6px 12px; color: var(--mut); font-weight: 500; font-size: 13px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--acc); }
+.opts { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--mut); margin-bottom: 4px; }
+.opts label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.opts input { accent-color: var(--acc); width: 14px; height: 14px; }
+.sugg .msg { margin: 10px 0; font-size: 14px; }
+.stale { opacity: .6; transition: opacity .15s ease-out; }
+.keyrow { margin-top: 8px; }
+
+@media (max-width: 1100px) {
+  .work { grid-template-columns: minmax(0, 1fr); }
+  .sugg { position: static; border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 16px; }
+}
+@media (max-width: 900px) {
+  .strip { position: static; padding: 12px 16px; gap: 14px; }
+  .dslots { gap: 4px; }
+  .dslot { width: 64px; }
+  .dslot img { width: 64px; height: 36px; }
+  .dslot.empty { height: 56px; }
+  .bansgrp { margin-left: 0; }
+  .work { padding: 12px 16px 24px; }
+  .hint { display: none; }
+}
+/* phones have no keyboard to type into, so they get a plain field */
+.touchfind { display: none; }
+@media (pointer: coarse) {
+  .typed { display: none; }
+  .touchfind { display: block; flex: 1; min-width: 0; height: 38px; background: var(--raise); border: 1px solid var(--line2); border-radius: 4px; padding: 0 12px; }
+}

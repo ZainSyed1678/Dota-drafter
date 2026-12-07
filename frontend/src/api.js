@@ -1,0 +1,40 @@
+// Backend calls. In dev Vite proxies /api to localhost:8000; in Docker nginx does.
+import fallbackHeroes from './heroes_fallback.json'
+
+const API = import.meta.env.VITE_API_URL || '/api'
+const CDN = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react'
+
+async function call(path, body) {
+  const res = await fetch(`${API}${path}`, body
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    : undefined)
+  if (!res.ok) {
+    let detail = `${res.status} ${res.statusText}`
+    try {
+      const j = await res.json()
+      detail = typeof j.detail === 'string' ? j.detail : (j.detail?.[0]?.msg || detail)
+    } catch { /* not JSON */ }
+    throw new Error(detail)
+  }
+  return res.json()
+}
+
+function withImages(h) {
+  const s = h.short_name || h.img
+  return {
+    id: h.id, name: h.name, roles: h.roles || [], attribute: h.attribute,
+    portrait: `${CDN}/heroes/${s}.png`, icon: `${CDN}/heroes/icons/${s}.png`,
+  }
+}
+
+export async function getHeroes() {
+  try {
+    const list = await call('/heroes')
+    if (Array.isArray(list) && list.length && list[0].short_name) return list.map(withImages)
+  } catch { /* API asleep or down: the bundled list keeps the grid usable */ }
+  return fallbackHeroes.map(withImages)
+}
+
+export const suggest = (draft) => call('/suggest', draft)
+export const review = (body) => call('/review', body)
+export const modelReport = () => call('/model/report')

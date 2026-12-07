@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/pages/drafter.css"
+        ],
+        "createdAt": "2026-12-07T09:02:15.067Z",
+        "reason": "Claude triage: .cell.first::after is a bottom underline on an unrounded hero portrait marking the Enter target in the user-approved drafter mock, not a side bar on a rounded box"
+      }
+    ]
+  }
+}
