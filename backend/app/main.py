@@ -141,7 +141,16 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: Request, exc: Exception):
     log.error(f"Unhandled server error: {exc}", exc_info=True)
+    # This handler runs outside CORSMiddleware. Without the header the browser hides the
+    # 500 and the site reports a network failure instead.
+    origin = request.headers.get("origin")
+    headers = {}
+    if "*" in settings.CORS_ORIGINS:
+        headers["Access-Control-Allow-Origin"] = "*"
+    elif origin in settings.CORS_ORIGINS:
+        headers = {"Access-Control-Allow-Origin": origin, "Vary": "Origin"}
     return JSONResponse(
+        headers=headers,
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
             "status": "error",

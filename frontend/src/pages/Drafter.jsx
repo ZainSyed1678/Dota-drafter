@@ -101,16 +101,20 @@ export default function Drafter({ setSlot }) {
   // suggestions refresh after every change; an older answer never replaces a newer one
   const key = JSON.stringify([draft, side])
   const full = draft.ally.length >= 5
-  const latest = useRef(key)
   useEffect(() => {
-    latest.current = key
     if (full) return
-    const t = setTimeout(() => {
-      suggest({ team: draft.ally, enemy: draft.enemy, bans: draft.bans, side })
-        .then((data) => key === latest.current && setRes({ key, data }))
-        .catch((e) => key === latest.current && setRes((r) => ({ ...r, key, error: e.message.includes('fetch') ? 'Could not reach the server. It may be waking up; suggestions will appear when it answers.' : e.message })))
-    }, 180)
-    return () => clearTimeout(t)
+    let t
+    let stopped = false
+    const load = () => suggest({ team: draft.ally, enemy: draft.enemy, bans: draft.bans, side })
+      .then((data) => !stopped && setRes({ key, data }))
+      .catch((e) => {
+        if (stopped) return
+        const offline = e instanceof TypeError // fetch itself failed: keep trying until the server answers
+        setRes((r) => ({ ...r, key, error: offline ? 'Could not reach the server. It may be waking up; suggestions will appear when it answers.' : e.message }))
+        if (offline) t = setTimeout(load, 5000)
+      })
+    t = setTimeout(load, 180)
+    return () => { stopped = true; clearTimeout(t) }
   }, [key, full, draft, side])
   const loading = !full && res.key !== key
   const error = res.key === key ? res.error : null
@@ -205,7 +209,7 @@ export default function Drafter({ setSlot }) {
           {full && <p className="msg">Your team is complete. Remove a hero to see suggestions again.</p>}
           {error && <p className="msg err">{error}</p>}
           {res.data && !full && !cands.length && <p className="msg">No beginner-friendly heroes in the top ten for this position. Turn the filter off to see them all.</p>}
-          <div className={loading && res.data ? 'stale' : ''}>
+          <div className={(loading || error) && res.data ? 'stale' : ''}>
             {cands.map((s, i) => (
               <Runner key={s.id} rank={i + 1} hero={byId[s.id]} winProb={s.win_probability ?? 0.5 + s.score}
                 sub={s.breakdown ? `${signed(s.breakdown.gain)} vs average pick` : ''} breakdown={s.breakdown} heroes={byId}

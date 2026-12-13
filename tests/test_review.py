@@ -81,3 +81,31 @@ def test_suggest_cards_carry_a_breakdown():
     assert top["gain"] > 0  # the best pick beats the average candidate
     assert {r["hero"] for r in top["vs_enemies"]} <= {14, 47}
     assert {r["hero"] for r in top["with_allies"]} <= {26}
+
+
+def test_every_counter_note_can_be_shown():
+    from app.hero_knowledge import SPECIFIC_COUNTERS
+    from app.model_loader import store
+    from app.review import evidence
+
+    ids = {n: i for i, n in store.id_to_name.items()}
+    shown = 0
+    for hero, enemy in SPECIFIC_COUNTERS:
+        if hero in ids and enemy in ids:
+            for row in evidence(ids[hero], [], [ids[enemy]])["vs_enemies"]:
+                assert row["note"], (hero, enemy)
+                shown += 1
+    assert shown
+
+
+def test_server_errors_stay_readable_cross_origin(monkeypatch):
+    from app import review as review_logic
+
+    def boom(*args, **kwargs):
+        raise KeyError("boom")
+
+    monkeypatch.setattr(review_logic, "suggestion_breakdown", boom)
+    res = TestClient(app, raise_server_exceptions=False).post(
+        "/suggest", json={"enemy": [14], "team": [26]}, headers={"Origin": "https://example.com"})
+    assert res.status_code == 500
+    assert res.headers["access-control-allow-origin"] == "*"

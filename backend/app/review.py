@@ -67,7 +67,7 @@ def evidence(hero: int, ally: Sequence[int], enemy: Sequence[int]) -> Dict[str, 
             "winrate": round(wr, 4),
             "edge": _pct(wr - base),  # vs this hero's usual winrate, in percentage points
             "games": int(store.matchup_samples.get((hero, e), 0)),
-            "note": note["one_liner"] if note else None,
+            "note": (note.get("one_liner") or note["how_and_why"]) if note else None,
         })
     with_ = []
     for a in ally:
