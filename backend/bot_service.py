@@ -89,7 +89,7 @@ def create_bot(token: str):
         bot.reply_to(message, "🔍 Querying match collection and database statistics...")
         stats = fetch_database_and_model_stats()
         if not isinstance(stats.get("total_matches"), int) or not stats.get("total_matches"):
-            bot.reply_to(message, "⚠️ The match database is not connected on this server (DATABASE_URL not set), so there are no collection stats to show. Use `/model` for the live model's data.", parse_mode="Markdown")
+            bot.reply_to(message, "⚠️ The match database is not connected on this server (`DATABASE_URL` not set), so there are no collection stats to show. Use `/model` for the live model's data.", parse_mode="Markdown")
             return
         try:
             current_patch = requests.get(f"{BACKEND_URL}/health", timeout=10).json().get("data_freshness", {}).get("latest_patch")
