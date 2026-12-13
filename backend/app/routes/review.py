@@ -23,7 +23,7 @@ class ReviewRequest(BaseModel):
     @model_validator(mode="after")
     def check_draft(self):
         heroes = [p.hero for p in self.picks]
-        unknown = [h for h in heroes + self.bans if h not in store.hero_map]
+        unknown = [h for h in heroes + self.bans if h not in store.id_to_name]
         if unknown:
             raise ValueError(f"Unknown hero ids: {sorted(set(unknown))}")
         if len(set(heroes)) != len(heroes) or set(heroes) & set(self.bans):

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { signed, useHeroes } from '../shared.js'
+import { newHeroNote, signed, useHeroes } from '../shared.js'
 import { suggest } from '../api.js'
 import Runner, { FactorKey } from '../components/Runner.jsx'
 import './drafter.css'
@@ -21,7 +21,7 @@ function findHeroes(list, used, query) {
 
 /** Dota's hero-grid search: the typed text matches the start of the name or of any word in it. */
 function matches(name, q) {
-  const n = name.toLowerCase()
+  const n = name.toLowerCase().replace(' & ', ' ') // "bex bogg" finds Bex & Bogg
   return n.startsWith(q) || n.split(/[\s-]+/).some((w) => w.startsWith(q))
 }
 
@@ -207,6 +207,7 @@ export default function Drafter({ setSlot }) {
             <span>Compared with the average available pick</span>
           </div>
           {full && <p className="msg">Your team is complete. Remove a hero to see suggestions again.</p>}
+          {newHeroNote([...draft.ally, ...draft.enemy], byId) && <p className="msg">{newHeroNote([...draft.ally, ...draft.enemy], byId)}</p>}
           {error && <p className="msg err">{error}</p>}
           {res.data && !full && !cands.length && <p className="msg">No beginner-friendly heroes in the top ten for this position. Turn the filter off to see them all.</p>}
           <div className={(loading || error) && res.data ? 'stale' : ''}>

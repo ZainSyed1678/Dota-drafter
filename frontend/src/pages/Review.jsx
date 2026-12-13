@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { navigate, signed, useHeroes } from '../shared.js'
+import { navigate, newHeroNote, signed, useHeroes } from '../shared.js'
 import { review as postReview } from '../api.js'
 import { clock, getMatch, getRecentMatches, parseInput } from '../opendota.js'
 import Hero from '../components/Hero.jsx'
@@ -106,18 +106,21 @@ function Alternatives({ step, heroes }) {
       <div className="h3row"><h3>At P{step.order + 1}, the model's top choices</h3><FactorKey /></div>
       {top.map((r, i) => (
         <Runner key={r.hero} rank={r.picked ? step.rank : i + 1} hero={heroes[r.hero]} winProb={r.p}
-          sub={r.picked ? `${step.rank} of ${step.pool_size}` : `${signed(r.gain)} vs ${picked?.name}`} breakdown={r} heroes={heroes}>
+          sub={r.picked ? rankText(step) : `${signed(r.gain)} vs ${picked?.name}`} breakdown={r} heroes={heroes}>
           {r.picked && <span className="tag">picked</span>}
         </Runner>
       ))}
       {pickRow && (
-        <Runner rank={step.rank} hero={picked} winProb={pickRow.p} sub={`${step.rank} of ${step.pool_size}`} breakdown={pickRow} heroes={heroes}>
+        <Runner rank={step.rank} hero={picked} winProb={pickRow.p} sub={rankText(step)} breakdown={pickRow} heroes={heroes}>
           <span className="tag">picked</span>
         </Runner>
       )}
     </>
   )
 }
+
+/** "3 of 120", or a plain label when the hero is too new to rank. */
+const rankText = (s) => (s.rank ? `${s.rank} of ${s.pool_size}` : 'not ranked')
 
 function Result({ match, side, data }) {
   const { byId } = useHeroes()
@@ -151,6 +154,7 @@ function Result({ match, side, data }) {
         </div>
       </section>
       {match.notice && <p className="msg warn pad-x">{match.notice}</p>}
+      {newHeroNote(steps.map((s) => s.hero), byId) && <p className="msg warn pad-x">{newHeroNote(steps.map((s) => s.hero), byId)}</p>}
 
       <section className="halves" aria-label="Teams">
         {['radiant', 'dire'].map((t) => (
@@ -189,7 +193,7 @@ function Result({ match, side, data }) {
                       <td className="n"><span className="chg"><span className="bar" aria-hidden="true">
                         <i style={s.swing >= 0 ? { left: '50%', width: w, background: 'var(--rad)' } : { right: '50%', width: w, background: 'var(--dir)' }} />
                       </span>{signed(s.swing)}</span></td>
-                      <td className={`n${s.ours ? '' : ' mut'}`}>{s.ours ? `${s.rank} of ${s.pool_size}` : 'their pick'}</td>
+                      <td className={`n${s.ours ? '' : ' mut'}`}>{s.ours ? rankText(s) : 'their pick'}</td>
                     </tr>
                   )
                 })}

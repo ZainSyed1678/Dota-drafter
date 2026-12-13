@@ -141,7 +141,9 @@ def build_tables(df: pd.DataFrame, w: np.ndarray, hero_ids, k_shrink: float):
                 np.add.at(sw, (lo, hi), w * win)
                 np.add.at(sg, (lo, hi), w)
 
-    hero_wr = {h: float(hw[h] / hg[h]) if hg[h] > 0 else 0.5 for h in hero_ids}
+    # Pulled toward 50% by 50 games: a new hero's first few results must not read as 0% or 100%.
+    # Established heroes have thousands of games, so this barely moves them.
+    hero_wr = {h: float((hw[h] + 25.0) / (hg[h] + 50.0)) for h in hero_ids}
     prior = float(np.mean(list(hero_wr.values())))
     nz = lambda a: {(int(i), int(j)): float(a[i, j]) for i, j in zip(*np.nonzero(a))}  # noqa: E731
     m_games, s_games = nz(mg), nz(sg)

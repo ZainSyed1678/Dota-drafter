@@ -98,7 +98,8 @@ def explain(hero: int, mine: Dict[str, float], ref: Dict[str, float], ally, enem
     return {
         "gain": _pct(gap_p),
         "factors": {f: _pct(v) for f, v in shares.items()},
-        "summary": _summary(top, gap_p, ev),
+        "summary": _summary(top, gap_p, ev) if hero in store.candidates
+        else "Too little match data for this hero yet, so it counts as about average.",
         **ev,
     }
 
@@ -138,7 +139,7 @@ def review(picks: List[Dict], bans: Sequence[int], side: str, n_alternatives: in
     for i, pk in enumerate(picks):
         hero, is_ours = pk["hero"], pk["team"] == side
         if is_ours:
-            pool = [h for h in store.sorted_hero_ids if h not in taken and h != hero]
+            pool = [h for h in store.candidates if h not in taken and h != hero]
             results = evaluate([(ours + [h], theirs) for h in [hero] + pool], s)
             actual, others = results[0], list(zip(pool, results[1:]))
             others.sort(key=lambda t: t[1]["p"], reverse=True)
@@ -148,7 +149,8 @@ def review(picks: List[Dict], bans: Sequence[int], side: str, n_alternatives: in
                 {"hero": h, "win_prob": round(float(r["p"]), 4), **explain(h, r, actual, ours, theirs)}
                 for h, r in others[:n_alternatives]
             ]
-            rank = 1 + sum(1 for _, r in others if r["p"] > actual["p"])
+            # no rank for a hero the model has too few games on
+            rank = 1 + sum(1 for _, r in others if r["p"] > actual["p"]) if hero in store.candidates else None
             why = explain(hero, actual, before, ours, theirs)
             ours = ours + [hero]
         else:

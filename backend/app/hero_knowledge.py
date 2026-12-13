@@ -39,7 +39,8 @@ SOFT_SUPPORTS = {
     "Lion", "Shadow Shaman", "Skywrath Mage", "Tiny", "Ringmaster",
     "Keeper of the Light", "Windranger", "Grimstroke", "Venomancer",
     "Vengeful Spirit", "Winter Wyvern", "Batrider", "Muerta", "Monkey King",
-    "Riki", "Treant Protector", "Weaver", "Zeus", "Enigma", "Nature's Prophet", "Elder Titan", "Visage"
+    "Riki", "Treant Protector", "Weaver", "Zeus", "Enigma", "Nature's Prophet", "Elder Titan", "Visage",
+    "Bex & Bogg"
 }
 
 HARD_SUPPORTS = {
@@ -48,7 +49,7 @@ HARD_SUPPORTS = {
     "Warlock", "Keeper of the Light", "Silencer", "Io", "Chen",
     "Abaddon", "Ogre Magi", "Witch Doctor", "Winter Wyvern",
     "Ancient Apparition", "Omniknight", "Shadow Shaman", "Grimstroke",
-    "Pugna", "Enchantress", "Vengeful Spirit", "Lion", "Elder Titan", "Visage"
+    "Pugna", "Enchantress", "Vengeful Spirit", "Lion", "Elder Titan", "Visage", "Bex & Bogg"
 }
 
 HERO_DIFFICULTY = {
@@ -66,6 +67,7 @@ HERO_DIFFICULTY = {
     "Naga Siren": "Moderate", "Grimstroke": "Moderate", "Techies": "Moderate",
     "Primal Beast": "Moderate", "Marci": "Moderate", "Beastmaster": "Moderate",
     "Lycan": "Moderate", "Broodmother": "Moderate", "Keeper of the Light": "Moderate",
+    "Bex & Bogg": "Moderate",
     # All others default to Easy (Beginner Friendly)
 }
 
@@ -74,6 +76,7 @@ def get_hero_difficulty(hero: str) -> str:
 
 # ── 2. Hero Overviews (1-line plain English role summary) ────────────────────
 HERO_OVERVIEWS = {
+    "Bex & Bogg": "Ranged support duo whose attacks and spells build Madness until enemies attack their own allies.",
     "Axe": "Frontline initiator who taunts enemies with Berserker's Call, spinning to deal massive physical damage when hit.",
     "Anti-Mage": "Hyper-mobile late-game agility carry who burns enemy mana pools and explodes casters with Mana Void.",
     "Earthshaker": "Teamfight disabler who punishes grouped enemies and illusion armies with devastating Echo Slam shockwaves.",
@@ -932,6 +935,15 @@ HERO_TACTICAL_KITS = {
             "offlane": "provides unmatched vision control with flying Hawks, initiating pickoffs with unstoppable Primal Roar stuns and pushing with summons"
         },
         "beginner_tip": "Keep your Hawk stationed over high ground or enemy jungle camps to spot incoming rotations."
+    },
+    "Bex & Bogg": {
+        "stuns_disables": "Cosmic Horrors root and Eldritch Grasp slow and pull",
+        "movement": "The Howling Mass free pathing and slow resistance behind an all-damage barrier",
+        "key_abilities": ["Cosmic Horrors", "Eldritch Grasp", "Shriek of Shuggoth", "The Howling Mass"],
+        "role_notes": {
+            "support": "roots enemies with Cosmic Horrors, pulls them onto an ally with Eldritch Grasp and stacks Madness until they attack their own team"
+        },
+        "beginner_tip": "Cast Eldritch Grasp on an ally who is already next to enemies; moving far enough away snaps the tentacles."
     },
     "Bloodseeker": {
         "stuns_disables": "Rupture movement-punishing pure damage leash and Blood Rite AoE silence",

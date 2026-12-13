@@ -51,7 +51,7 @@ class DraftRequest(BaseModel):
                 hid = None
                 try:
                     nid = int(item)
-                    if nid in store.hero_map:
+                    if nid in store.id_to_name:
                         hid = nid
                 except (ValueError, TypeError):
                     pass

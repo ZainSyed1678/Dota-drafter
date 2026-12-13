@@ -123,6 +123,21 @@
     "icon_url": "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/icons/beastmaster.png?"
   },
   {
+    "id": 150,
+    "name": "Bex & Bogg",
+    "short_name": "bex",
+    "roles": [
+      "Support",
+      "Disabler",
+      "Initiator",
+      "Pusher",
+      "Durable"
+    ],
+    "attribute": "int",
+    "image_url": "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/bex.png?",
+    "icon_url": "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/icons/bex.png?"
+  },
+  {
     "id": 4,
     "name": "Bloodseeker",
     "short_name": "bloodseeker",

@@ -66,10 +66,10 @@ def suggest(request: Request, req: DraftRequest, response: Response):
     # Partial-draft models: score every candidate in one model call, keep the parts for breakdowns
     batch = {}
     if engine == "combined" and store.ml_model is not None and store.combiner_weights.get("is_masked"):
-        pool = [h for h in store.hero_map if h not in selected]
+        pool = [h for h in store.candidates if h not in selected]
         batch = dict(zip(pool, review_logic.evaluate([(ally_ids + [h], enemy_ids) for h in pool], side)))
 
-    for hero_id in store.hero_map:
+    for hero_id in store.candidates:
         if hero_id in selected:
             continue
         if batch:

@@ -22,7 +22,7 @@ async function call(path, body) {
 function withImages(h) {
   const s = h.short_name || h.img
   return {
-    id: h.id, name: h.name, roles: h.roles || [], attribute: h.attribute,
+    id: h.id, name: h.name, roles: h.roles || [], attribute: h.attribute, suggestable: h.suggestable !== false,
     portrait: `${CDN}/heroes/${s}.png`, icon: `${CDN}/heroes/icons/${s}.png`,
   }
 }

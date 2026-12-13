@@ -89,7 +89,7 @@ def resolve_hero_id(identifier: Any) -> Any:
         return None
     try:
         nid = int(identifier)
-        if nid in store.hero_map:
+        if nid in store.id_to_name:
             return nid
     except (ValueError, TypeError):
         pass

@@ -64,6 +64,11 @@ def feature_layout(model: Any, n_heroes: int) -> Optional[str]:
     return layouts[n_features]
 
 
+# A hero needs this many (patch-weighted) training games before the model may suggest it.
+# Established heroes have 4,000+; a newly released one starts near zero.
+MIN_GAMES_TO_SUGGEST = 1000
+
+
 class ModelStore:
     def __init__(self):
         self.hero_map: Dict[int, str] = {}
@@ -91,6 +96,7 @@ class ModelStore:
         self.id_to_name: Dict[int, str] = {}
         self.name_to_id: Dict[str, int] = {}
         self.sorted_hero_ids: List[int] = []
+        self.candidates: List[int] = []  # heroes with enough games to be suggested
         self.hero_to_idx: Dict[int, int] = {}
 
         self.metadata: Dict[str, Any] = {
@@ -198,6 +204,18 @@ class ModelStore:
                 except Exception as e:
                     log.warning(f"Failed to read heroes_metadata.json: {e}")
 
+            # Heroes released after this model was trained: the repo's own list adds them, so they
+            # can be picked, banned and reviewed. Feature code gives unknown heroes neutral values.
+            repo_heroes_path = os.path.join(base_dir, "heroes_metadata.json")
+            if new_heroes_list and os.path.exists(repo_heroes_path):
+                try:
+                    with open(repo_heroes_path, "r", encoding="utf-8") as f:
+                        listed = {h["id"] for h in new_heroes_list}
+                        new_heroes_list += [h for h in json.load(f) if h["id"] not in listed]
+                except Exception as e:
+                    log.warning(f"Failed to read {repo_heroes_path}: {e}")
+            new_names = {**{h["id"]: h["name"] for h in new_heroes_list}, **new_hero_map}
+
             # Atomic swap
             self.hero_map = new_hero_map
             self.matchup_matrix = new_matchup
@@ -219,13 +237,18 @@ class ModelStore:
             if new_weights:
                 self.combiner_weights = new_weights
 
-            self.id_to_name = new_hero_map
-            self.name_to_id = {v.lower(): k for k, v in new_hero_map.items()}
+            self.id_to_name = new_names
+            self.name_to_id = {v.lower(): k for k, v in new_names.items()}
             self.sorted_hero_ids = sorted(list(new_hero_map.keys()))
             self.hero_to_idx = {h: i for i, h in enumerate(self.sorted_hero_ids)}
 
+            # Models without sample counts can't be checked, so all their heroes stay eligible
+            self.candidates = [h for h in self.sorted_hero_ids
+                               if not self.hero_games or self.hero_games.get(h, 0) >= MIN_GAMES_TO_SUGGEST]
+
             if new_heroes_list:
-                self.heroes_list = new_heroes_list
+                eligible = set(self.candidates)
+                self.heroes_list = [{**h, "suggestable": h["id"] in eligible} for h in new_heroes_list]
             else:
                 self.heroes_list = [
                     {

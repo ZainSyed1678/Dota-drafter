@@ -111,7 +111,7 @@ cd frontend && npm test   # input parsing
 
 | Endpoint | What it returns |
 | :--- | :--- |
-| `GET /heroes` | All 127 heroes with Valve IDs, attribute, roles and image links |
+| `GET /heroes` | All 128 heroes with Valve IDs, attribute, roles and image links |
 | `POST /review` | Win chance after each pick for one side, each pick's rank, and the top alternatives with their breakdowns |
 | `POST /suggest` | Ranked suggestions for the next pick, per position, with breakdowns and confidence |
 | `GET /model/report` | Data counts, learned weights, validation metrics and the release-test report |
