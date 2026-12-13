@@ -45,11 +45,12 @@ function Form({ breakdown, heroes, games }) {
 
 /**
  * One ranked candidate: win chance, its edge over a reference, factor bar, evidence, summary.
- * `sub` is the small line under the win chance; `children` go after the name.
+ * `sub` is the small line under the win chance; `children` go after the name. `big` shows it large, with the hero's art.
  */
-export default function Runner({ rank, hero, winProb, sub, breakdown, heroes, games, confidence, children }) {
+export default function Runner({ rank, hero, winProb, sub, breakdown, heroes, games, confidence, big, children }) {
   return (
-    <div className={`run${rank === 1 ? ' first' : ''}`}>
+    <div className={`run${rank === 1 ? ' first' : ''}${big ? ' big' : ''}`}>
+      {big && <img className="art" src={hero?.cutout} alt="" />}
       <span className="no">{rank}</span>
       <Hero hero={hero}>{children}</Hero>
       <span className="wp">{(100 * winProb).toFixed(1)}%<small>{sub}</small></span>

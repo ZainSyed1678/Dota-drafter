@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { newHeroNote, signed, useHeroes } from '../shared.js'
 import { suggest } from '../api.js'
+import { FEATURED } from '../featured.js'
 import Runner, { FactorKey } from '../components/Runner.jsx'
 import './drafter.css'
 
@@ -10,6 +11,15 @@ const ATTRS = [['str', 'Strength', 'hero_strength'], ['agi', 'Agility', 'hero_ag
 const ROLES = [['all', 'Any role'], ['carry', 'Pos 1'], ['mid', 'Pos 2'], ['offlane', 'Pos 3'], ['soft_support', 'Pos 4'], ['hard_support', 'Pos 5']]
 const TARGETS = [['ally', 'Your team'], ['enemy', 'Enemy'], ['bans', 'Ban']]
 const LIMIT = { ally: 5, enemy: 5, bans: 14 }
+
+const EMPTY = { ally: [], enemy: [], bans: [] }
+/** The page opens on a real draft, just before Radiant's sixth pick, so there is something to read at once. */
+const SAMPLE = FEATURED.find((f) => f.id === '9124862817')
+const START = {
+  ally: SAMPLE.body.picks.slice(0, 5).filter((p) => p.team === 'radiant').map((p) => p.hero),
+  enemy: SAMPLE.body.picks.slice(0, 5).filter((p) => p.team === 'dire').map((p) => p.hero),
+  bans: SAMPLE.body.bans,
+}
 
 /** Available heroes matching the typed text, names that start with it first. */
 function findHeroes(list, used, query) {
@@ -37,8 +47,8 @@ function Slot({ hero, team, onRemove }) {
 
 export default function Drafter({ setSlot }) {
   const { list, byId } = useHeroes()
-  const [draft, setDraft] = useState({ ally: [], enemy: [], bans: [] })
-  const [side, setSide] = useState(null)
+  const [draft, setDraft] = useState(START)
+  const [side, setSide] = useState('radiant')
   const [target, setTarget] = useState('ally')
   const [role, setRole] = useState('all')
   const [easy, setEasy] = useState(false)
@@ -148,8 +158,9 @@ export default function Drafter({ setSlot }) {
           </div>
         </div>
         {(draft.ally.length + draft.enemy.length + draft.bans.length > 0) &&
-          <button className="clear" onClick={() => { setDraft({ ally: [], enemy: [], bans: [] }); type('') }}>Clear draft</button>}
+          <button className="clear" onClick={() => { setDraft(EMPTY); setSide(null); type('') }}>Clear draft</button>}
       </section>
+      {draft === START && <p className="sample">This is a real draft, match {SAMPLE.id}, with Radiant about to make pick 6. Change anything, or clear it and enter your own.</p>}
 
       <div className="work">
         <div>
@@ -212,7 +223,7 @@ export default function Drafter({ setSlot }) {
           {res.data && !full && !cands.length && <p className="msg">No beginner-friendly heroes in the top ten for this position. Turn the filter off to see them all.</p>}
           <div className={(loading || error) && res.data ? 'stale' : ''}>
             {cands.map((s, i) => (
-              <Runner key={s.id} rank={i + 1} hero={byId[s.id]} winProb={s.win_probability ?? 0.5 + s.score}
+              <Runner key={s.id} big={i === 0} rank={i + 1} hero={byId[s.id]} winProb={s.win_probability ?? 0.5 + s.score}
                 sub={s.breakdown ? `${signed(s.breakdown.gain)} vs average pick` : ''} breakdown={s.breakdown} heroes={byId}
                 games={s.sample_size} confidence={s.confidence} />
             ))}

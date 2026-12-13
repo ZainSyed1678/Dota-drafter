@@ -24,18 +24,32 @@ export function parseInput(text) {
   return null
 }
 
+/**
+ * Picks in draft order, and heroes that were off the table. When both teams pick the same hero at once the
+ * pick is void, but OpenDota still lists it (about a third of ranked matches), so keep only heroes someone played.
+ */
+export function readDraft(m) {
+  const pb = (m.picks_bans || []).slice().sort((a, b) => a.order - b.order)
+  const listed = pb.filter((x) => x.is_pick)
+  const played = new Set((m.players || []).map((p) => p.hero_id))
+  const picks = listed.length > 10 ? listed.filter((x) => played.has(x.hero_id)) : listed
+  return {
+    picks: picks.map((x) => ({ hero: x.hero_id, team: x.team === 0 ? 'radiant' : 'dire' })),
+    bans: pb.filter((x) => !picks.includes(x)).map((x) => x.hero_id),
+  }
+}
+
 /** Picks in draft order and bans, plus the facts the review header needs. */
 export async function getMatch(id) {
   const m = await get(`/matches/${id}`)
   if (m.game_mode === 23) throw new Error('This is a Turbo match. The model is trained on ranked All Pick only.')
   if (m.lobby_type !== RANKED) throw new Error('This match is unranked. The model is trained on ranked All Pick only.')
-  const pb = (m.picks_bans || []).slice().sort((a, b) => a.order - b.order)
-  const picks = pb.filter((x) => x.is_pick).map((x) => ({ hero: x.hero_id, team: x.team === 0 ? 'radiant' : 'dire' }))
+  const { picks, bans } = readDraft(m)
   if (picks.length < 10) throw new Error('OpenDota has no pick order for this match yet. Request a parse on opendota.com, then try again.')
   return {
     id: String(m.match_id),
     picks,
-    bans: pb.filter((x) => !x.is_pick).map((x) => x.hero_id),
+    bans,
     radiantWin: m.radiant_win,
     duration: m.duration,
     mode: MODES[m.game_mode] || 'Other mode',

@@ -93,6 +93,18 @@ input { caret-color: var(--acc); }
 .run .wp { font: 700 18px/24px var(--cond); text-align: right; grid-row: span 2; }
 .run.first .wp { color: var(--acc); }
 .run .wp small { display: block; font: 500 12px/1.2 var(--body); color: var(--mut); }
+/* the top suggestion, large, on the team's colour */
+.run.big { grid-template-columns: 150px minmax(0, 1fr) auto; align-content: center; gap: 4px 18px; min-height: 178px; padding: 14px 20px 14px 0; margin-bottom: 4px; background: #27340f; border: 0; position: relative; overflow: hidden; }
+.run.big .art { position: absolute; left: 0; bottom: 0; width: 160px; height: 100%; object-fit: cover; object-position: 50% 0; }
+.run.big .no, .run.big .hero img { display: none; }
+.run.big .hero { font-size: 32px; line-height: 1.1; grid-column: 2; white-space: normal; }
+.run.big .wp { font-size: 48px; line-height: 1; grid-column: 3; color: var(--ink); }
+.run.big .wp small { font-size: 13px; margin-top: 4px; color: #b4bfc8; }
+.run.big .fac { height: 9px; margin: 6px 0 2px; align-self: end; }
+.run.big .form { font-size: 14px; color: #b4bfc8; }
+.run.big .spot { font-size: 14px; }
+.run.big .conf { color: #b4bfc8; }
+
 .fac { grid-column: 2 / 3; display: flex; height: 6px; gap: 2px; margin-top: 3px; }
 .fac i { display: block; height: 100%; }
 .form { grid-column: 2 / 4; font: 500 12.5px var(--cond); color: var(--mut); letter-spacing: .02em; }
@@ -119,4 +131,12 @@ input { caret-color: var(--acc); }
   .top-slot { margin-left: 0; width: 100%; padding-bottom: 10px; }
   .foot { padding: 8px 16px; flex-direction: column; gap: 2px; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+@media (max-width: 480px) {
+  .run.big { grid-template-columns: 96px minmax(0, 1fr) auto; gap: 4px 12px; padding-right: 12px; }
+  .run.big .art { width: 100px; height: 178px; }
+  .run.big .spot { grid-column: 2 / 4; }
+  .run.big .conf { grid-column: 2 / 4; text-align: left; }
+  .run.big .hero { font-size: 24px; }
+  .run.big .wp { font-size: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }

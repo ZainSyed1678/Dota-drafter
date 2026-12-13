@@ -1,6 +1,19 @@
-/** Win chance after each pick as steps, coloured by the team that picked; biggest swing ringed. */
-export default function StepChart({ steps, start, biggest, heroes }) {
-  const W = 580, H = 132, L = 34, T = 22, B = 24
+import { useEffect, useRef, useState } from 'react'
+import { signed } from '../shared.js'
+
+/**
+ * Win chance after each pick as steps, coloured by the team that picked; biggest swing ringed.
+ * Drawn at the container's real width, so text keeps its size. `shown` draws only the first picks.
+ */
+export default function StepChart({ steps, start, biggest, heroes, shown = steps.length }) {
+  const box = useRef(null)
+  const [W, setW] = useState(580)
+  useEffect(() => {
+    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))))
+    ro.observe(box.current)
+    return () => ro.disconnect()
+  }, [])
+  const H = W < 500 ? 170 : 210, L = 38, T = 24, B = 48
   const probs = [start, ...steps.map((s) => s.win_prob_after)]
   let lo = Math.min(...probs), hi = Math.max(...probs)
   const pad = Math.max(0.01, (hi - lo) * 0.15)
@@ -9,33 +22,41 @@ export default function StepChart({ steps, start, biggest, heroes }) {
   const x = (i) => L + (i + 1) * step // x of pick i
   const y = (p) => T + ((hi - p) / (hi - lo)) * (H - T - B)
   const grid = []
-  for (let g = Math.ceil(lo * 50) / 50; g <= hi; g += 0.02) grid.push(g) // a line every 2 points
-  const b = steps[biggest]
+  const gap = [0.02, 0.05, 0.1].find((g) => (hi - lo) / g <= 6) || 0.2 // at most about six lines
+  for (let i = Math.ceil(lo / gap); i * gap <= hi; i++) grid.push(i * gap)
+  const b = biggest < shown ? steps[biggest] : null
   const colour = (s) => (s.team === 'radiant' ? '#a3bd3f' : '#de5640')
-  const label = steps.map((s) => `P${s.order + 1} ${heroes[s.hero]?.name ?? ''} ${(100 * s.win_prob_after).toFixed(1)}%`).join(', ')
+  const label = steps.slice(0, shown).map((s) => `P${s.order + 1} ${heroes[s.hero]?.name ?? ''} ${(100 * s.win_prob_after).toFixed(1)}%`).join(', ')
   return (
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Win chance after each pick: start ${(100 * start).toFixed(1)}%, ${label}`}>
-      {grid.map((g) => (
-        <g key={g}>
-          <line x1={L} x2={W} y1={y(g)} y2={y(g)} stroke="#223039" strokeDasharray={Math.abs(g - 0.5) < 1e-6 ? '' : '2 4'} />
-          <text x="0" y={y(g) + 4} fill="#95a3b0">{Math.round(g * 100)}%</text>
-        </g>
-      ))}
-      <g fill="none" strokeWidth="2.5">
-        <path d={`M${L} ${y(start)}H${x(0)}`} stroke="#95a3b0" />
-        {steps.map((s, i) => (
-          <path key={i} d={`M${x(i)} ${y(s.win_prob_before)}V${y(s.win_prob_after)}H${i + 1 < steps.length ? x(i + 1) : W}`} stroke={colour(s)} />
+    <div className="chart" ref={box}>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Win chance after each pick: start ${(100 * start).toFixed(1)}%${label && `, ${label}`}`}>
+        {grid.map((g) => (
+          <g key={g}>
+            <line x1={L} x2={W} y1={y(g)} y2={y(g)} stroke="#223039" strokeDasharray={Math.abs(g - 0.5) < 1e-6 ? '' : '2 4'} />
+            <text x="0" y={y(g) + 4} fill="#95a3b0">{Math.round(g * 100)}%</text>
+          </g>
         ))}
-      </g>
-      {b && <>
-        <circle cx={x(biggest)} cy={(y(b.win_prob_before) + y(b.win_prob_after)) / 2} r="10" fill="none" stroke="#d4a548" strokeWidth="2" />
-        <text x={Math.min(x(biggest) + 14, W - 120)} y="12" fill="#d4a548" fontSize="12" fontWeight="600">
-          P{biggest + 1} {heroes[b.hero]?.name} {b.swing >= 0 ? '+' : '−'}{Math.abs(b.swing).toFixed(1)}
-        </text>
-      </>}
-      <g fill="#95a3b0" textAnchor="middle">
-        {steps.map((s, i) => i % 2 === 0 && <text key={i} x={x(i)} y={H - 6}>P{i + 1}</text>)}
-      </g>
-    </svg>
+        <g fill="none" strokeWidth="3">
+          <path d={`M${L} ${y(start)}H${x(0)}`} stroke="#95a3b0" />
+          {steps.slice(0, shown).map((s, i) => (
+            <path key={i} className="draw" pathLength="1" d={`M${x(i)} ${y(s.win_prob_before)}V${y(s.win_prob_after)}H${i + 1 < steps.length ? x(i + 1) : W}`} stroke={colour(s)} />
+          ))}
+        </g>
+        {b && <>
+          <circle cx={x(biggest)} cy={(y(b.win_prob_before) + y(b.win_prob_after)) / 2} r="10" fill="none" stroke="#d4a548" strokeWidth="2" />
+          <text x={x(biggest) > W / 2 ? x(biggest) + 10 : x(biggest) - 10} textAnchor={x(biggest) > W / 2 ? 'end' : 'start'} y="13" fill="#d4a548" fontSize="14" fontWeight="600">
+            P{biggest + 1} {heroes[b.hero]?.name} {signed(b.swing)}
+          </text>
+        </>}
+        <g fill="#95a3b0" textAnchor="middle">
+          {steps.map((s, i) => (
+            <g key={i}>
+              {i < shown && <image href={heroes[s.hero]?.icon} x={x(i) - 11} y={H - 41} width="22" height="22" />}
+              <text x={x(i)} y={H - 4}>P{i + 1}</text>
+            </g>
+          ))}
+        </g>
+      </svg>
+    </div>
   )
 }

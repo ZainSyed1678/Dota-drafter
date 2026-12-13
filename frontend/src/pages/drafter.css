@@ -21,8 +21,9 @@
 .dbans img { width: 32px; height: 32px; filter: grayscale(1); opacity: .6; }
 .dbans button:hover img { opacity: 1; filter: none; }
 .dbans .none { font-size: 12px; }
-.clear { font-size: 13px; color: var(--mut); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; padding-bottom: 30px; }
-.clear:hover { color: var(--ink); }
+.clear { font-size: 14px; font-weight: 600; border: 1px solid var(--line2); border-radius: 4px; padding: 7px 14px; margin-bottom: 24px; }
+.clear:hover { border-color: var(--mut); }
+.sample { padding: 12px 40px 0; color: var(--ink2); }
 
 .work { display: grid; grid-template-columns: minmax(0, 800px) minmax(320px, 1fr); gap: 40px; padding: 14px 40px 32px; align-items: start; }
 .find { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
@@ -84,6 +85,8 @@
   .dslot.empty { height: 56px; }
   .bansgrp { margin-left: 0; }
   .work { padding: 12px 16px 24px; }
+  .sample { padding: 12px 16px 0; }
+  .clear { margin-bottom: 0; }
   .hint { display: none; }
 }
 /* phones have no keyboard to type into, so they get a plain field */

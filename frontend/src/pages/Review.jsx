@@ -1,17 +1,14 @@
-import { useEffect, useState } from 'react'
-import { navigate, newHeroNote, signed, useHeroes } from '../shared.js'
+import { useEffect, useRef, useState } from 'react'
+import { cap, keyNote, keyPick, navigate, newHeroNote, pct, signed, useHeroes } from '../shared.js'
 import { review as postReview } from '../api.js'
 import { clock, getMatch, getRecentMatches, parseInput } from '../opendota.js'
 import Hero from '../components/Hero.jsx'
 import Runner, { FactorKey } from '../components/Runner.jsx'
 import StepChart from '../components/StepChart.jsx'
-import example from '../example_review.json'
+import Replay from '../components/Replay.jsx'
+import Stage from '../components/Stage.jsx'
+import { FEATURED } from '../featured.js'
 import './review.css'
-
-const pct = (p) => `${(100 * p).toFixed(1)}%`
-const cap = (s) => s[0].toUpperCase() + s.slice(1)
-/** The reviewed side's pick that moved the estimate most. */
-const biggestOwn = (steps) => steps.filter((s) => s.ours).reduce((b, s) => (Math.abs(s.swing) > Math.abs(b.swing) ? s : b))
 
 function MatchForm({ big, initial = '' }) {
   const [text, setText] = useState(initial)
@@ -37,43 +34,30 @@ function MatchForm({ big, initial = '' }) {
   )
 }
 
-/** A real review beside the form. The bundled result shows at once; the live model's answer replaces it. */
-function Example() {
+/** Real matches played as replays. Bundled results show at once; the live model's numbers replace them when they tell the same story. */
+function Featured() {
   const { byId } = useHeroes()
-  const [data, setData] = useState(example.data)
+  const [sel, setSel] = useState(0)
+  const [fresh, setFresh] = useState({}) // match id -> review from the live model
+  const ex = FEATURED[sel]
   useEffect(() => {
     let live = true
-    postReview(example.body).then((d) => live && setData(d), () => { /* API down: keep the bundled result */ })
+    const sameStory = (d) => keyPick(d.steps).order === keyPick(ex.data.steps).order && d.final_win_prob > 0.5 === ex.data.final_win_prob > 0.5
+    postReview(ex.body).then((d) => live && sameStory(d) && setFresh((f) => ({ ...f, [ex.id]: d })), () => { /* API down: keep the bundled result */ })
     return () => { live = false }
-  }, [])
-  const { side } = example.body
-  const won = example.radiantWin === (side === 'radiant')
-  const href = `/?match=${example.id}&side=${side}`
+  }, [ex])
+  const { side } = ex.body
+  const winner = ex.radiantWin ? 'radiant' : 'dire'
+  const href = `/?match=${ex.id}&side=${side}`
   return (
-    <aside className="review example" aria-labelledby="ex-h">
-      <div className="exhead">
-        <div>
-          <h2 id="ex-h">Example: {cap(side)}'s draft</h2>
-          <p className="mut">Match {example.id} · <b className={won ? 'rad' : 'dir'}>{cap(side)} {won ? 'won' : 'lost'}</b> in {clock(example.duration)}</p>
-        </div>
-        <a href={href} onClick={(e) => { e.preventDefault(); navigate(href) }}>Open full review</a>
+    <section className="featured" aria-label="Draft replays">
+      <div className="ftabs">
+        {FEATURED.map((f, i) => <button key={f.id} aria-pressed={i === sel} onClick={() => setSel(i)}>{f.label}</button>)}
       </div>
-      <div className="exteams">
-        {['radiant', 'dire'].map((t) => (
-          <div key={t}>
-            <span className={t === 'radiant' ? 'rad' : 'dir'}>{cap(t)}</span>
-            <div className="slots">
-              {data.steps.filter((s) => s.team === t).map((s) => (
-                <div key={s.order} className="slot"><img src={byId[s.hero]?.portrait} alt={byId[s.hero]?.name} title={byId[s.hero]?.name} /></div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-      <h3>{cap(side)}'s win chance by pick: {pct(data.start_win_prob)} to {pct(data.final_win_prob)}</h3>
-      <StepChart steps={data.steps} start={data.start_win_prob} biggest={data.biggest_swing} heroes={byId} />
-      <Alternatives step={biggestOwn(data.steps)} heroes={byId} />
-    </aside>
+      <Replay key={ex.id} data={fresh[ex.id] || ex.data} side={side} heroes={byId} art={ex.art} />
+      <p className="fnote">{ex.note} <b className={winner === 'radiant' ? 'rad' : 'dir'}>{cap(winner)} won</b> in {clock(ex.duration)}.{' '}
+        <a href={href} onClick={(e) => { e.preventDefault(); navigate(href) }}>Open the full review</a></p>
+    </section>
   )
 }
 
@@ -85,7 +69,7 @@ function Intro() {
         <p className="lede">Paste a ranked All Pick match. The model estimates your team's win chance after every pick, ranks each of your picks against every hero you could have taken, and shows its top alternatives with the counted games behind them.</p>
         <MatchForm big />
       </section>
-      <Example />
+      <Featured />
     </div>
   )
 }
@@ -161,10 +145,19 @@ const rankText = (s) => (s.rank ? `${s.rank} of ${s.pool_size}` : 'not ranked')
 function Result({ match, side, data }) {
   const { byId } = useHeroes()
   const steps = data.steps
-  const [sel, setSel] = useState(biggestOwn(steps).order)
+  const key = keyPick(steps).order
+  const [sel, setSel] = useState(key)
+  const [replaying, setReplaying] = useState(false)
+  const top = useRef(null)
   const selected = steps[sel]
   const other = side === 'radiant' ? 'dire' : 'radiant'
   const won = match.radiantWin === (side === 'radiant')
+  const art = FEATURED.find((f) => keyPick(f.data.steps).hero === selected.hero)?.art
+  function show(order) {
+    setSel(order)
+    setReplaying(false)
+    top.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
   const sideLink = (s) => `/?match=${match.id}&side=${s}`
 
   return (
@@ -178,7 +171,9 @@ function Result({ match, side, data }) {
             {['radiant', 'dire'].map((s) => (
               <button key={s} className={s[0]} aria-pressed={side === s} onClick={() => side !== s && navigate(sideLink(s))}>{cap(s)}</button>
             ))}
-          </div></div>
+          </div>
+            <button className="rbtn" onClick={() => setReplaying(!replaying)}>{replaying ? 'Back to the result' : 'Replay draft'}</button>
+          </div>
         </div>
         <div className="wc">
           <span className="lab">Estimated win chance, first pick to last</span>
@@ -190,21 +185,20 @@ function Result({ match, side, data }) {
       {match.notice && <p className="msg warn pad-x">{match.notice}</p>}
       {newHeroNote(steps.map((s) => s.hero), byId) && <p className="msg warn pad-x">{newHeroNote(steps.map((s) => s.hero), byId)}</p>}
 
-      <section className="halves" aria-label="Teams">
-        {['radiant', 'dire'].map((t) => (
-          <div key={t} className={`half ${t[0]}`}>
-            <h2 className={t === 'radiant' ? 'rad' : 'dir'}>{cap(t)} <span>{t === side ? 'reviewed side' : 'opponent'}</span></h2>
-            <div className="slots">
-              {steps.filter((s) => s.team === t).map((s) => (
-                <div key={s.order} className="slot">
-                  <img src={byId[s.hero]?.portrait} alt="" />
-                  <div><b>{byId[s.hero]?.name}</b><i>P{s.order + 1}</i></div>
-                </div>
-              ))}
+      <div ref={top} className="top-part">
+        {replaying ? <Replay data={data} side={side} heroes={byId} art={FEATURED.find((f) => keyPick(f.data.steps).hero === steps[key].hero)?.art} /> : <>
+          <section className="toprow" aria-label={`Pick ${sel + 1}`}>
+            <div className="stagebox">
+              <Stage key={sel} cur={selected} side={side} heroes={byId} art={art} big note={sel === key && keyNote(data, side)}>
+                <li>{selected.rank ? <>Model rank <b>{rankText(selected)}</b></> : 'Too new for the model to rank'}</li>
+              </Stage>
             </div>
-          </div>
-        ))}
-      </section>
+            <div><Alternatives step={selected} heroes={byId} /></div>
+          </section>
+          <h3>{cap(side)}'s win chance by pick</h3>
+          <StepChart steps={steps} start={data.start_win_prob} biggest={data.biggest_swing} heroes={byId} />
+        </>}
+      </div>
 
       <div className="cols">
         <div>
@@ -219,7 +213,7 @@ function Result({ match, side, data }) {
                   return (
                     <tr key={s.order} className={`${isSel ? 'sel' : ''}${s.ours ? ' ours' : ''}`}>
                       <td className="code">{s.ours
-                        ? <button onClick={() => setSel(s.order)} aria-pressed={isSel} aria-label={`Show alternatives at pick ${s.order + 1}`}>P{s.order + 1}</button>
+                        ? <button onClick={() => show(s.order)} aria-pressed={isSel} aria-label={`Show alternatives at pick ${s.order + 1}`}>P{s.order + 1}</button>
                         : `P${s.order + 1}`}</td>
                       <td><Hero hero={byId[s.hero]}>{s.order === data.biggest_swing && <span className="tag">biggest swing</span>}</Hero></td>
                       <td className={`team ${s.team === 'radiant' ? 'rad' : 'dir'}`}>{cap(s.team)}</td>
@@ -240,12 +234,27 @@ function Result({ match, side, data }) {
               <span>{match.bans.map((b) => byId[b]?.name).join(', ')}</span>
             </div>
           )}
-          <p className="mut note">Change is in percentage points of {cap(side)}'s win chance. {cap(other)} picks lower it when they help {cap(other)}. Select one of your picks (P-codes) to see the alternatives there.</p>
+          <p className="mut note">Change is in percentage points of {cap(side)}'s win chance. {cap(other)} picks lower it when they help {cap(other)}. Select one of {cap(side)}'s picks, here or by portrait, to see it at the top with its alternatives.</p>
         </div>
         <div>
-          <h3>Win chance by pick</h3>
-          <StepChart steps={steps} start={data.start_win_prob} biggest={data.biggest_swing} heroes={byId} />
-          <Alternatives step={selected} heroes={byId} />
+          <h3>Teams</h3>
+          <section className="halves" aria-label="Teams">
+            {['radiant', 'dire'].map((t) => (
+              <div key={t} className={`half ${t[0]}`}>
+                <h2 className={t === 'radiant' ? 'rad' : 'dir'}>{cap(t)} <span>{t === side ? 'reviewed side' : 'opponent'}</span></h2>
+                <div className="slots">
+                  {steps.filter((s) => s.team === t).map((s) => (
+                    <div key={s.order} className={`slot${s.order === sel ? ' on' : ''}`}>
+                      {s.ours
+                        ? <button onClick={() => show(s.order)} aria-label={`Show pick ${s.order + 1}, ${byId[s.hero]?.name}`}><img src={byId[s.hero]?.portrait} alt="" /></button>
+                        : <img src={byId[s.hero]?.portrait} alt="" />}
+                      <div><b>{byId[s.hero]?.name}</b><i>P{s.order + 1}</i></div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </section>
         </div>
       </div>
     </div>

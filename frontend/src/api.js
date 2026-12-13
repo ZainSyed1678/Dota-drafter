@@ -24,6 +24,7 @@ function withImages(h) {
   return {
     id: h.id, name: h.name, roles: h.roles || [], attribute: h.attribute, suggestable: h.suggestable !== false,
     portrait: `${CDN}/heroes/${s}.png`, icon: `${CDN}/heroes/icons/${s}.png`,
+    cutout: `${CDN}/heroes/crops/${s}.png`, // transparent half-body art, about 180 kB
   }
 }
 

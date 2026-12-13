@@ -86,7 +86,12 @@ export default function Research() {
       <article>
         <h1>How the model is built and tested</h1>
         <p className="lede">The model estimates a team's win chance from the heroes picked so far.
-          {g && <> A new version ships only if it beats the live one on {n(g.holdout_matches)} ranked All Pick matches it has never seen.</>} Version {r.version} was trained on {n(fr.match_count)} matches.</p>
+          {g && <> A new version ships only if it beats the live one on ranked All Pick matches it has never seen.</>} This is version {r.version}.</p>
+        <dl className="heads">
+          <div><dt>matches trained on</dt><dd>{n(fr.training_matches)}</dd></div>
+          {g && <div><dt>unseen matches in the release test</dt><dd>{n(g.holdout_matches)}</dd></div>}
+          {mid && <div><dt>mid-draft log loss against the last model; lower is better (95% interval {sgn(mid.diff_ci95[0])} to {sgn(mid.diff_ci95[1])})</dt><dd>{sgn(mid.log_loss_diff)}</dd></div>}
+        </dl>
 
         <section id="gate">
           <h2>The release test</h2>

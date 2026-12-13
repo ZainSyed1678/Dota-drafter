@@ -1,0 +1,54 @@
+/* Draft replay: team strips, the stage for the current pick, the chart, controls. */
+.replay, .stagebox { min-width: 0; container-type: inline-size; }
+.rteams { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.rteams h3 { font: 600 14px var(--cond); margin-bottom: 6px; }
+.rslots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.rslots div { aspect-ratio: 16 / 9; background: var(--raise); position: relative; overflow: hidden; }
+.rslots img { width: 100%; height: 100%; object-fit: cover; animation: drop .28s cubic-bezier(.2, .8, .3, 1); }
+.rslots .now { outline: 2px solid var(--acc); outline-offset: 1px; overflow: visible; }
+
+.stage { display: grid; grid-template-columns: 42% minmax(0, 1fr); height: 284px; margin: 12px 0 8px; background: var(--band); overflow: hidden; }
+.stage.r { background: #27340f; }
+.stage.d { background: #431c12; }
+.sart { position: relative; min-width: 0; }
+.sart img { position: absolute; }
+.render { height: 135%; width: 100%; top: -4%; left: 4%; object-fit: cover; object-position: 50% 0; opacity: 0; transform: translateX(-24px); }
+/* stands on the floor of the stage; never taller than its width, or cropping would lose the face */
+.render.cut { height: auto; aspect-ratio: 1; max-height: 100%; top: auto; bottom: 0; left: 0; object-position: 50% 0; }
+.ready .render { opacity: 1; transform: none; transition: opacity .25s ease-out, transform .5s cubic-bezier(.2, .8, .3, 1); }
+.port { left: 28px; right: 0; top: 50%; width: calc(100% - 28px); translate: 0 -50%; animation: drop .28s cubic-bezier(.2, .8, .3, 1); }
+.sinfo { padding: 22px 28px; align-self: center; min-width: 0; }
+.sinfo .who { color: var(--ink2); font-weight: 500; }
+.sinfo .name { font: 700 40px/1.05 var(--cond); margin-top: 2px; }
+.nums { display: flex; align-items: center; gap: 18px; margin-top: 8px; }
+.delta { font: 700 44px/1 var(--cond); }
+.key .delta { font-size: 92px; animation: hit .4s cubic-bezier(.2, .8, .3, 1); }
+.stage.d .delta.dir { color: #ff8f78; }
+.est { color: var(--ink2); font-size: 14px; max-width: 32ch; }
+.est b { display: block; font: 700 24px/1.1 var(--cond); color: var(--ink); }
+.why { list-style: none; margin-top: 12px; font-size: 14px; color: var(--ink2); }
+.why b { color: var(--ink); }
+.stage .mut { color: #b4bfc8; }
+
+.rctl { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.rctl button { border: 1px solid var(--line2); border-radius: 4px; padding: 6px 14px; font-weight: 600; font-size: 14px; }
+.rctl button:hover:not(:disabled) { border-color: var(--mut); }
+.rctl .main { background: var(--ink); color: var(--bg); border-color: var(--ink); min-width: 84px; }
+.rctl .mut { margin-left: 6px; font-size: 13px; }
+
+@keyframes drop { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes hit { from { opacity: 0; transform: scale(1.35); } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.chart .draw { stroke-dasharray: 1; animation: draw .4s ease-out; }
+
+@container (max-width: 680px) {
+  .rteams { gap: 10px; }
+  .rslots { gap: 3px; }
+  .stage { grid-template-columns: 36% minmax(0, 1fr); height: 350px; }
+  .sinfo { padding: 14px 14px 14px 16px; }
+  .sinfo .name { font-size: 28px; }
+  .port { left: 10px; width: calc(100% - 10px); }
+  .nums { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .key .delta { font-size: 56px; }
+  .why { font-size: 13px; margin-top: 8px; }
+}
