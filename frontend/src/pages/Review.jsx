@@ -5,11 +5,13 @@ import { clock, getMatch, getRecentMatches, parseInput } from '../opendota.js'
 import Hero from '../components/Hero.jsx'
 import Runner, { FactorKey } from '../components/Runner.jsx'
 import StepChart from '../components/StepChart.jsx'
+import example from '../example_review.json'
 import './review.css'
 
-const EXAMPLES = [{ id: '9124920727', side: 'radiant', note: 'Radiant won. One pick moved the estimate more than two points.' }]
 const pct = (p) => `${(100 * p).toFixed(1)}%`
 const cap = (s) => s[0].toUpperCase() + s.slice(1)
+/** The reviewed side's pick that moved the estimate most. */
+const biggestOwn = (steps) => steps.filter((s) => s.ours).reduce((b, s) => (Math.abs(s.swing) > Math.abs(b.swing) ? s : b))
 
 function MatchForm({ big, initial = '' }) {
   const [text, setText] = useState(initial)
@@ -35,22 +37,56 @@ function MatchForm({ big, initial = '' }) {
   )
 }
 
-function Intro() {
+/** A real review beside the form. The bundled result shows at once; the live model's answer replaces it. */
+function Example() {
   const { byId } = useHeroes()
+  const [data, setData] = useState(example.data)
+  useEffect(() => {
+    let live = true
+    postReview(example.body).then((d) => live && setData(d), () => { /* API down: keep the bundled result */ })
+    return () => { live = false }
+  }, [])
+  const { side } = example.body
+  const won = example.radiantWin === (side === 'radiant')
+  const href = `/?match=${example.id}&side=${side}`
   return (
-    <section className="intro">
-      <h1>See which picks won or lost your draft</h1>
-      <p className="lede">Paste a ranked All Pick match. The model estimates your team's win chance after every pick, ranks each of your picks against every hero you could have taken, and shows its top alternatives with the counted games behind them.</p>
-      <MatchForm big />
-      <h2>Try an example</h2>
-      <ul className="examples">
-        {EXAMPLES.map((x) => (
-          <li key={x.id}><a href={`/?match=${x.id}&side=${x.side}`} onClick={(e) => { e.preventDefault(); navigate(`/?match=${x.id}&side=${x.side}`) }}>
-            Match {x.id}, {cap(x.side)} side</a><span className="mut"> · {x.note}</span></li>
+    <aside className="review example" aria-labelledby="ex-h">
+      <div className="exhead">
+        <div>
+          <h2 id="ex-h">Example: {cap(side)}'s draft</h2>
+          <p className="mut">Match {example.id} · <b className={won ? 'rad' : 'dir'}>{cap(side)} {won ? 'won' : 'lost'}</b> in {clock(example.duration)}</p>
+        </div>
+        <a href={href} onClick={(e) => { e.preventDefault(); navigate(href) }}>Open full review</a>
+      </div>
+      <div className="exteams">
+        {['radiant', 'dire'].map((t) => (
+          <div key={t}>
+            <span className={t === 'radiant' ? 'rad' : 'dir'}>{cap(t)}</span>
+            <div className="slots">
+              {data.steps.filter((s) => s.team === t).map((s) => (
+                <div key={s.order} className="slot"><img src={byId[s.hero]?.portrait} alt={byId[s.hero]?.name} title={byId[s.hero]?.name} /></div>
+              ))}
+            </div>
+          </div>
         ))}
-      </ul>
-      {!Object.keys(byId).length && <p className="loading">Loading heroes…</p>}
-    </section>
+      </div>
+      <h3>{cap(side)}'s win chance by pick: {pct(data.start_win_prob)} to {pct(data.final_win_prob)}</h3>
+      <StepChart steps={data.steps} start={data.start_win_prob} biggest={data.biggest_swing} heroes={byId} />
+      <Alternatives step={biggestOwn(data.steps)} heroes={byId} />
+    </aside>
+  )
+}
+
+function Intro() {
+  return (
+    <div className="intro">
+      <section>
+        <h1>See which picks won or lost your draft</h1>
+        <p className="lede">Paste a ranked All Pick match. The model estimates your team's win chance after every pick, ranks each of your picks against every hero you could have taken, and shows its top alternatives with the counted games behind them.</p>
+        <MatchForm big />
+      </section>
+      <Example />
+    </div>
   )
 }
 
@@ -125,9 +161,7 @@ const rankText = (s) => (s.rank ? `${s.rank} of ${s.pool_size}` : 'not ranked')
 function Result({ match, side, data }) {
   const { byId } = useHeroes()
   const steps = data.steps
-  const ours = steps.filter((s) => s.ours)
-  const biggestOurs = ours.reduce((b, s) => (Math.abs(s.swing) > Math.abs(b.swing) ? s : b), ours[0])
-  const [sel, setSel] = useState(biggestOurs.order)
+  const [sel, setSel] = useState(biggestOwn(steps).order)
   const selected = steps[sel]
   const other = side === 'radiant' ? 'dire' : 'radiant'
   const won = match.radiantWin === (side === 'radiant')

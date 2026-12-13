@@ -27,12 +27,15 @@ function withImages(h) {
   }
 }
 
+/** Hero list shipped with the app: names and portraits show at once while the API wakes up. */
+export const bundledHeroes = fallbackHeroes.map(withImages)
+
 export async function getHeroes() {
   try {
     const list = await call('/heroes')
     if (Array.isArray(list) && list.length && list[0].short_name) return list.map(withImages)
   } catch { /* API asleep or down: the bundled list keeps the grid usable */ }
-  return fallbackHeroes.map(withImages)
+  return bundledHeroes
 }
 
 export const suggest = (draft) => call('/suggest', draft)

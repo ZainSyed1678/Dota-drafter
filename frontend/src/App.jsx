@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getHeroes } from './api.js'
+import { bundledHeroes, getHeroes } from './api.js'
 import { HeroesContext, navigate } from './shared.js'
 import Review from './pages/Review.jsx'
 import Drafter from './pages/Drafter.jsx'
@@ -8,6 +8,7 @@ import Research from './pages/Research.jsx'
 
 const PAGES = [['/', 'Review', Review], ['/drafter', 'Drafter', Drafter], ['/research', 'Research', Research]]
 
+const heroState = (list) => ({ list, byId: Object.fromEntries(list.map((h) => [h.id, h])) })
 
 function Link({ to, children, ...rest }) {
   return (
@@ -21,7 +22,7 @@ function Link({ to, children, ...rest }) {
 
 export default function App() {
   const [loc, setLoc] = useState({ path: window.location.pathname, search: window.location.search })
-  const [heroes, setHeroes] = useState({ list: [], byId: {} })
+  const [heroes, setHeroes] = useState(() => heroState(bundledHeroes))
   const [slot, setSlot] = useState(null) // page-specific control in the top bar
 
   useEffect(() => {
@@ -30,7 +31,7 @@ export default function App() {
     return () => window.removeEventListener('popstate', on)
   }, [])
   useEffect(() => {
-    getHeroes().then((list) => setHeroes({ list, byId: Object.fromEntries(list.map((h) => [h.id, h])) }))
+    getHeroes().then((list) => setHeroes(heroState(list)))
   }, [])
 
   const clean = loc.path.replace(/\/+$/, '') || '/'
