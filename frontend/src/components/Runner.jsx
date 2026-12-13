@@ -1,5 +1,8 @@
 import Hero from './Hero.jsx'
-import { signed } from '../shared.js'
+import Backdrop from './Backdrop.jsx'
+import Count from './Count.jsx'
+import { pct, signed } from '../shared.js'
+import { arrive } from '../motion.js'
 
 const FACTORS = [['matchups', 'var(--acc)'], ['synergy', 'var(--f2)'], ['hero', 'var(--f3)'], ['draft', 'var(--f4)']]
 
@@ -49,11 +52,12 @@ function Form({ breakdown, heroes, games }) {
  */
 export default function Runner({ rank, hero, winProb, sub, breakdown, heroes, games, confidence, big, children }) {
   return (
-    <div className={`run${rank === 1 ? ' first' : ''}${big ? ' big' : ''}`}>
-      {big && <img className="art" src={hero?.cutout} alt="" />}
+    <div className={`run${rank === 1 ? ' first' : ''}${big ? ' big' : ''}`} data-id={hero?.id}>
+      {big && <Backdrop hero={hero} team="r" />}
+      {big && <img className="art" src={hero?.cutout} alt="" onLoad={arrive} />}
       <span className="no">{rank}</span>
       <Hero hero={hero}>{children}</Hero>
-      <span className="wp">{(100 * winProb).toFixed(1)}%<small>{sub}</small></span>
+      <span className="wp"><Count value={winProb} format={pct} /><small>{sub}</small></span>
       {breakdown && <FactorBar factors={breakdown.factors} />}
       {breakdown && <Form breakdown={breakdown} heroes={heroes} games={games} />}
       {breakdown && <span className="spot">{breakdown.summary}</span>}

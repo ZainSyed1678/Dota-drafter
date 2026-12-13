@@ -2,13 +2,17 @@
 .rpage > .msg, .rpage > .loading { grid-column: 1 / -1; }
 .toc { position: sticky; top: 96px; align-self: start; font-size: 14px; }
 .toc p { font: 600 13px var(--cond); color: var(--mut); margin-bottom: 10px; }
+.toc[data-marked]::after { transform: translate(0, calc(var(--y) * 1px)) scale(2, var(--h)); }
 .toc a { display: block; padding: 5px 0 5px 12px; border-left: 1px solid var(--line2); color: var(--mut); text-decoration: none; }
 .toc a:hover { color: var(--ink); }
-.toc a[aria-current] { color: var(--ink); border-left: 2px solid var(--acc); padding-left: 11px; }
+.toc a[aria-current] { color: var(--ink);  }
 .rpage h1 { font: 700 44px/1.08 var(--cond); letter-spacing: -.01em; max-width: 18ch; }
-.rpage .lede { font-size: 19px; line-height: 1.55; color: #d6cfbf; max-width: 62ch; margin-top: 16px; }
+.rpage .lede { font-size: 19px; line-height: 1.55; color: var(--ink2); max-width: 62ch; margin-top: 16px; }
 .heads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin: 36px 0 52px; }
-.heads div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 8px; border-top: 3px solid var(--acc); padding-top: 12px; }
+.heads div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 8px; position: relative; padding-top: 15px; }
+.heads div::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--acc); transform-origin: 0 0; animation: grow .7s var(--out) backwards; }
+.heads div:nth-child(2)::before { animation-delay: .1s; }
+.heads div:nth-child(3)::before { animation-delay: .2s; }
 .heads dd { font: 700 64px/1 var(--cond); }
 .heads dt { font-size: 15px; line-height: 1.4; color: var(--ink2); max-width: 34ch; }
 .rpage section { padding-top: 56px; margin-top: 56px; border-top: 1px solid var(--line); scroll-margin-top: 72px; }
@@ -21,7 +25,7 @@
 .rpage th { font: 600 11px var(--cond); letter-spacing: .07em; text-transform: uppercase; color: var(--mut); text-align: left; padding: 0 10px 7px; border-bottom: 1px solid var(--line2); white-space: nowrap; }
 .rpage td { padding: 9px 10px; border-bottom: 1px solid var(--line); }
 .rpage th.n, .rpage td.n { text-align: right; white-space: nowrap; }
-.rpage tr.mid td { background: #19201a; }
+.rpage tr.mid td { background: #1c1312; }
 .gate td:first-child { font: 600 15px var(--cond); }
 .pass { color: var(--rad); font-weight: 600; }
 .fail { color: var(--dir); font-weight: 600; }
@@ -43,6 +47,18 @@ figcaption { font-size: 13px; color: var(--mut); margin-top: 8px; max-width: 68c
 .facts div:first-child { border-left: 0; }
 .facts b { display: block; font: 700 26px/1.1 var(--cond); }
 .facts span { font-size: 13px; color: var(--mut); line-height: 1.4; display: block; }
+.wbar { transform-origin: 0 0; animation: grow .6s var(--out) backwards; }
+tr:nth-child(2) .wbar { animation-delay: .06s; }
+tr:nth-child(3) .wbar { animation-delay: .12s; }
+tr:nth-child(n+4) .wbar { animation-delay: .18s; }
+.databar { animation: unroll .9s var(--out) backwards; }
+.newline { stroke-dasharray: 1 1.1; animation: trace 1s linear backwards; }
+.pt { animation: fade .2s calc(var(--t) * 1s) backwards; }
+.obs { animation: settle .8s .15s var(--out) backwards; }
+@media screen { .play:not(.seen), .play:not(.seen) * { animation-play-state: paused; } }
+@keyframes unroll { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes trace { from { stroke-dashoffset: 1.05; } to { stroke-dashoffset: 0; } }
+@keyframes settle { from { transform: translateY(var(--off)); } }
 .wbar { display: inline-block; height: 8px; background: var(--acc); vertical-align: middle; }
 td.name { font: 600 15px var(--cond); white-space: nowrap; }
 .rpage .msg { font-size: 14px; }

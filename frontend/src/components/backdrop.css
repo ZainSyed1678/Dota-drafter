@@ -1,0 +1,8 @@
+/* --h and --c are the hero's colour. --art is where the cutout ends; the slab leans back from there, then the team's stripe */
+.bd { position: absolute; inset: 0; overflow: hidden; --h: 121; --c: .13; --team: var(--rad); --from: -60%; background: linear-gradient(100deg, oklch(.27 calc(var(--c) * .5) var(--h)) 30%, oklch(.19 calc(var(--c) * .25) var(--h))); }
+.bd.d { --h: 32; --c: .15; --team: var(--dir); --from: 60%; }
+.bd::before, .bd::after { content: ""; position: absolute; inset: 0; animation: slab .55s var(--out) backwards; }
+/* light behind the head, deep at the foot */
+.bd::before { background: linear-gradient(160deg, oklch(.72 var(--c) var(--h)), oklch(.52 var(--c) var(--h)) 50%, oklch(.34 calc(var(--c) * .8) var(--h))); clip-path: polygon(0 0, calc(var(--art) - 18px) 0, calc(var(--art) - 78px) 100%, 0 100%); }
+.bd::after { background: var(--team); clip-path: polygon(calc(var(--art) - 9px) 0, calc(var(--art) - 1px) 0, calc(var(--art) - 61px) 100%, calc(var(--art) - 69px) 100%); animation-delay: .07s; }
+@keyframes slab { from { transform: translateX(var(--from)); } }

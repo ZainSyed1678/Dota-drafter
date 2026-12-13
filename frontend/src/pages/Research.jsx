@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { modelReport } from '../api.js'
+import Loading from '../components/Loading.jsx'
+import { useMarker } from '../motion.js'
 import './research.css'
 
 const f4 = (x) => x.toFixed(4)
@@ -25,15 +27,15 @@ function LossChart({ byReveal }) {
   for (let v = Math.ceil(lo * 250) / 250; v <= hi; v += 0.004) ticks.push(v)
   const m0 = rev.indexOf('5'), m1 = rev.indexOf('8')
   return (
-    <svg className="rchart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Log loss by heroes revealed, new model versus previous model. The table beside it has the values.">
-      {m0 >= 0 && <rect x={x(m0)} y={T} width={x(m1) - x(m0)} height={H - T - B} fill="#19201a" />}
-      {m0 >= 0 && <text x={(x(m0) + x(m1)) / 2} y={T + 14} textAnchor="middle" fill="#d4a548">mid-draft</text>}
-      {ticks.map((v) => <g key={v}><line x1={L} x2={W - 20} y1={y(v)} y2={y(v)} stroke="#223039" /><text x={L - 8} y={y(v) + 4} textAnchor="end">{v.toFixed(3)}</text></g>)}
+    <svg className="rchart play" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Log loss by heroes revealed, new model versus previous model. The table beside it has the values.">
+      {m0 >= 0 && <rect x={x(m0)} y={T} width={x(m1) - x(m0)} height={H - T - B} fill="#1c1312" />}
+      {m0 >= 0 && <text x={(x(m0) + x(m1)) / 2} y={T + 14} textAnchor="middle" fill="#cfc5bf">mid-draft</text>}
+      {ticks.map((v) => <g key={v}><line x1={L} x2={W - 20} y1={y(v)} y2={y(v)} stroke="#2b1f1e" /><text x={L - 8} y={y(v) + 4} textAnchor="end">{v.toFixed(3)}</text></g>)}
       {rev.map((r, i) => <text key={r} x={x(i)} y={H - 14} textAnchor="middle">{r}</text>)}
       <text x={(W + L) / 2} y={H - 1} textAnchor="middle">Heroes revealed</text>
-      <path d={path(base)} fill="none" stroke="#6a7680" strokeWidth="2" strokeDasharray="5 4" />
-      <path d={path(cand)} fill="none" stroke="#ebe6db" strokeWidth="2.5" />
-      {cand.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3" fill="#ebe6db" />)}
+      <path className="prevline" d={path(base)} fill="none" stroke="#8c7f7a" strokeWidth="2" strokeDasharray="5 4" />
+      <path className="newline" pathLength="1" d={path(cand)} fill="none" stroke="#ece6e1" strokeWidth="2.5" />
+      {cand.map((v, i) => <circle key={i} className="pt" style={{ '--t': i / (cand.length - 1) }} cx={x(i)} cy={y(v)} r="3" fill="#ece6e1" />)}
     </svg>
   )
 }
@@ -44,10 +46,11 @@ function Calibration({ bins }) {
   const cy = (v) => 10 + ((hi - v) / (hi - lo)) * (S - 50)
   const max = Math.max(...bins.map((b) => b.n))
   return (
-    <svg className="cal" viewBox={`0 0 ${S} ${S}`} role="img" aria-label={`Calibration on mid-draft holdout cuts: ${bins.map((b) => `predicted ${(100 * b.predicted).toFixed(1)}%, observed ${(100 * b.observed).toFixed(1)}%`).join('; ')}`}>
-      <rect x={L} y="10" width={S - L - 10} height={S - 50} fill="none" stroke="#223039" />
-      <line x1={cx(lo)} y1={cy(lo)} x2={cx(hi)} y2={cy(hi)} stroke="#3b4750" strokeDasharray="4 4" />
-      {bins.map((b) => <circle key={b.lo} cx={cx(b.predicted)} cy={cy(b.observed)} r={3 + 5 * Math.sqrt(b.n / max)} fill="#d4a548" />)}
+    <svg className="cal play" viewBox={`0 0 ${S} ${S}`} role="img" aria-label={`Calibration on mid-draft holdout cuts: ${bins.map((b) => `predicted ${(100 * b.predicted).toFixed(1)}%, observed ${(100 * b.observed).toFixed(1)}%`).join('; ')}`}>
+      <rect x={L} y="10" width={S - L - 10} height={S - 50} fill="none" stroke="#2b1f1e" />
+      <line x1={cx(lo)} y1={cy(lo)} x2={cx(hi)} y2={cy(hi)} stroke="#4d403d" strokeDasharray="4 4" />
+      {/* each point starts on the perfect-calibration line and moves to what was observed */}
+      {bins.map((b) => <circle key={b.lo} className="obs" style={{ '--off': `${cy(b.predicted) - cy(b.observed)}px` }} cx={cx(b.predicted)} cy={cy(b.observed)} r={3 + 5 * Math.sqrt(b.n / max)} fill="#c22b1e" />)}
       {[0.4, 0.5, 0.6].map((v) => <g key={v}><text x={cx(v)} y={S - 22} textAnchor="middle">{v * 100}%</text><text x={L - 6} y={cy(v) + 4} textAnchor="end">{v * 100}%</text></g>)}
       <text x={(S + L) / 2} y={S - 4} textAnchor="middle">Predicted win chance</text>
       <text transform={`translate(12 ${(S - 40) / 2}) rotate(-90)`} textAnchor="middle">Observed win rate</text>
@@ -59,6 +62,8 @@ export default function Research() {
   const [r, setR] = useState(null)
   const [err, setErr] = useState(null)
   const [on, setOn] = useState('gate')
+  const toc = useMarker()
+  const body = useRef(null)
   useEffect(() => {
     modelReport().then(setR, (e) => setErr(e.message.includes('fetch') ? 'Could not reach the server. It may be waking up; reload in a minute.' : e.message))
   }, [])
@@ -69,21 +74,33 @@ export default function Research() {
     return () => io.disconnect()
   }, [r])
 
+  // figures wait on their first frame until they are on screen
+  useEffect(() => {
+    if (!r) return
+    const io = new IntersectionObserver((es) => es.forEach((e) => {
+      if (!e.isIntersecting) return
+      e.target.classList.add('seen')
+      io.unobserve(e.target)
+    }), { threshold: 0.3 })
+    body.current.querySelectorAll('.play').forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  }, [r])
+
   if (err) return <div className="rpage"><p className="msg err">{err}</p></div>
-  if (!r) return <div className="rpage"><p className="loading" role="status">Loading the model report…</p></div>
+  if (!r) return <Loading>Loading the model report…</Loading>
 
   const g = r.gate, mid = g?.mid_draft, fr = r.data_freshness, w = r.learned_weights, val = r.validation_metrics?.combined
   const old = fr.training_matches - fr.training_matches_current_patch
-  const seg = [[`Patch ${fr.previous_patch || '7.41'} (weight 0.1)`, old, '#3b4750'], [`Patch ${fr.latest_patch}`, fr.training_matches_current_patch, '#b0a993'], ['Validation', fr.validation_matches, '#d4a548']]
+  const seg = [[`Patch ${fr.previous_patch || '7.41'} (weight 0.1)`, old, '#4d403d'], [`Patch ${fr.latest_patch}`, fr.training_matches_current_patch, '#b0a993'], ['Validation', fr.validation_matches, '#c22b1e']]
   const wmax = Math.max(...PARTS.map(([, k]) => Math.abs(w[k] || 0)))
 
   return (
     <div className="rpage">
-      <nav className="toc" aria-label="On this page">
+      <nav className="toc" ref={toc} aria-label="On this page">
         <p>On this page</p>
         {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={on === id ? 'true' : undefined}>{label}</a>)}
       </nav>
-      <article>
+      <article ref={body}>
         <h1>How the model is built and tested</h1>
         <p className="lede">The model estimates a team's win chance from the heroes picked so far.
           {g && <> A new version ships only if it beats the live one on ranked All Pick matches it has never seen.</>} This is version {r.version}.</p>
@@ -127,7 +144,7 @@ export default function Research() {
         <section id="data">
           <h2>Data</h2>
           <p>{n(fr.match_count)} public ranked matches collected from OpenDota, each tagged with the patch it was played on. Matches from the previous patch stay in training at one tenth of the weight of current-patch matches. Weights of 0.3 and 1.0 failed the release test.</p>
-          <div className="databar" role="img" aria-label={`Training data: ${seg.map(([l, v]) => `${l} ${n(v)}`).join(', ')}`}>
+          <div className="databar play" role="img" aria-label={`Training data: ${seg.map(([l, v]) => `${l} ${n(v)}`).join(', ')}`}>
             {seg.map(([l, v, c]) => <i key={l} style={{ flex: v, background: c }} />)}
           </div>
           <ul className="dkeys">{seg.map(([l, v, c]) => <li key={l}><span style={{ background: c }} />{l}<b>{n(v)}</b></li>)}</ul>
@@ -142,7 +159,7 @@ export default function Research() {
           <h2>Model</h2>
           <p>Two parts. A LightGBM model reads partial drafts: during training, heroes are hidden at random so it learns to predict at any point in the draft. A logistic combiner then joins its output with counted matchup, synergy and hero-strength tables. The combiner is linear, so every suggestion's edge splits exactly into these parts; that split is what the Review and Drafter pages show.</p>
           <h3>Learned combiner weights</h3>
-          <div className="scroll"><table>
+          <div className="scroll play"><table>
             <thead><tr><th>Part</th><th className="n">Weight</th><th><span className="sr">Relative size</span></th><th>What it measures</th></tr></thead>
             <tbody>{PARTS.filter(([, k]) => k in w).map(([label, k, d]) => (
               <tr key={k}><td className="name">{label}</td><td className="n">{sgn(w[k], 2)}</td>

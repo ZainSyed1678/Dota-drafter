@@ -1,5 +1,6 @@
 // Backend calls. In dev Vite proxies /api to localhost:8000; in Docker nginx does.
 import fallbackHeroes from './heroes_fallback.json'
+import colors from './hero_colors.json' // hero id -> [hue, chroma] in oklch, read off each cutout and corrected by eye
 
 const API = import.meta.env.VITE_API_URL || '/api'
 const CDN = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react'
@@ -24,7 +25,8 @@ function withImages(h) {
   return {
     id: h.id, name: h.name, roles: h.roles || [], attribute: h.attribute, suggestable: h.suggestable !== false,
     portrait: `${CDN}/heroes/${s}.png`, icon: `${CDN}/heroes/icons/${s}.png`,
-    cutout: `${CDN}/heroes/crops/${s}.png`, // transparent half-body art, about 180 kB
+    cutout: `${CDN}/heroes/crops/${s}.png`, // transparent half-body art, about 140 kB
+    color: colors[h.id], // undefined for a hero added since; the banner then uses the team's colour
   }
 }
 

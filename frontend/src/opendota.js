@@ -43,7 +43,7 @@ export function readDraft(m) {
 export async function getMatch(id) {
   const m = await get(`/matches/${id}`)
   if (m.game_mode === 23) throw new Error('This is a Turbo match. The model is trained on ranked All Pick only.')
-  if (m.lobby_type !== RANKED) throw new Error('This match is unranked. The model is trained on ranked All Pick only.')
+  if (m.lobby_type !== RANKED) throw new Error('This feature is built only for ranked matches.')
   const { picks, bans } = readDraft(m)
   if (picks.length < 10) throw new Error('OpenDota has no pick order for this match yet. Request a parse on opendota.com, then try again.')
   return {

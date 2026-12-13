@@ -7,7 +7,7 @@
 .intro { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 900px); justify-content: space-between; align-items: start; gap: 64px; padding: 32px 40px; }
 .intro h1 { font: 700 46px/1.05 var(--cond); max-width: 24ch; }
 .intro .lede { font-size: 18px; color: var(--ink2); max-width: 60ch; margin: 16px 0 28px; }
-.ftabs { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ftabs { position: relative; display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .ftabs button { font: 600 17px var(--cond); color: var(--mut); padding: 0 0 8px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .ftabs button:hover { color: var(--ink); }
 .ftabs button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--acc); }
@@ -19,14 +19,14 @@
   width: 300px; height: 34px; background: var(--raise); border: 1px solid var(--line2); border-right: 0;
   border-radius: 4px 0 0 4px; padding: 0 12px;
 }
-.mform input::placeholder { color: #84909b; }
+.mform input::placeholder { color: #978b87; }
 .mform input:focus-visible { outline-offset: 0; }
-.mform button { height: 34px; padding: 0 14px; background: var(--acc); color: var(--bg); border-radius: 0 4px 4px 0; font-weight: 600; font-size: 13px; white-space: nowrap; }
-.mform button:hover { background: #e2b65c; }
+.mform button { height: 34px; padding: 0 14px; background: var(--acc); color: var(--on-acc); border-radius: 0 4px 4px 0; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.mform button:hover { background: var(--acc-hover); }
 .mform.big label { display: block; font: 600 14px var(--cond); color: var(--mut); margin-bottom: 6px; letter-spacing: .02em; }
 .mform.big input { flex: 1; height: 46px; font-size: 17px; }
 .mform.big button { height: 46px; padding: 0 22px; font-size: 15px; }
-.mform .bad { color: #f08a75; font-size: 13px; margin-top: 6px; max-width: 60ch; }
+.mform .bad { color: #f08a75; font-size: 13px; margin-top: 6px; max-width: 60ch; animation: fade .2s; }
 
 /* result */
 .match { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 22px 40px 18px; }
@@ -40,9 +40,9 @@
 .wc .to small { font-size: 24px; }
 .wc .lab { font: 500 12px/1.3 var(--body); color: var(--mut); max-width: 160px; }
 
-.rbtn { background: var(--acc); color: var(--bg); border-radius: 4px; padding: 6px 14px !important; font-weight: 600; }
-.seg .rbtn, .seg .rbtn:hover { color: var(--bg); border: 0; }
-.seg .rbtn:hover { background: #e2b65c; }
+.rbtn { background: var(--acc); color: var(--on-acc); border-radius: 4px; padding: 6px 14px !important; font-weight: 600; }
+.seg .rbtn, .seg .rbtn:hover { color: var(--on-acc); border: 0; }
+.seg .rbtn:hover { background: var(--acc-hover); }
 .top-part { padding: 0 40px 24px; border-bottom: 1px solid var(--line); scroll-margin-top: 72px; }
 .top-part .replay { max-width: 1100px; margin: 0 auto; }
 .toprow { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; margin-bottom: 22px; }
@@ -56,7 +56,7 @@
 .half h2 { font: 600 13px var(--cond); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 10px; display: flex; justify-content: space-between; }
 .half h2 span { font: 500 12px var(--body); letter-spacing: 0; text-transform: none; color: var(--mut); }
 .slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.slot img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--raise); }
+.slot img { outline: 2px solid transparent; outline-offset: 1px; transition: outline-color .15s; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--raise); }
 .slot button { display: block; width: 100%; }
 .slot button:hover img, .slot.on img { outline: 2px solid var(--acc); outline-offset: 1px; }
 .slot div { display: flex; justify-content: space-between; gap: 4px; margin-top: 5px; font-size: 12px; }
@@ -70,22 +70,22 @@
 .scroll { overflow-x: auto; }
 .picks { width: 100%; border-collapse: collapse; }
 .picks th { font: 600 11px var(--cond); letter-spacing: .07em; text-transform: uppercase; color: var(--mut); text-align: left; padding: 0 8px 6px; border-bottom: 1px solid var(--line2); white-space: nowrap; }
-.picks td { padding: 0 8px; height: 34px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.picks td { padding: 0 8px; height: 34px; border-bottom: 1px solid var(--line); white-space: nowrap; transition: background-color .15s; }
 .picks th.n, .picks td.n { text-align: right; }
 .picks tr.sel td { background: var(--acc-bg); border-top: 1px solid var(--acc-line); border-bottom: 1px solid var(--acc-line); }
 .picks tr.sel td:first-child { border-left: 1px solid var(--acc-line); }
 .picks tr.sel td:last-child { border-right: 1px solid var(--acc-line); }
-.picks tr.ours:hover td { background: #141c22; }
+.picks tr.ours:hover td { background: #171110; }
 .picks tr.sel:hover td { background: var(--acc-bg); }
 .code { font: 600 13px var(--cond); color: var(--mut); width: 44px; }
 .code button { font: 600 13px var(--cond); color: var(--ink); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; padding: 2px 0; }
 .code button:hover { text-decoration-color: var(--acc); }
-.sel .code button { color: var(--acc); }
+.sel .code button { color: var(--acc-text); }
 .team { font-size: 12px; }
 .chg { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .bar { width: 60px; height: 8px; position: relative; }
 .bar::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--line2); }
-.bar i { position: absolute; top: 0; bottom: 0; }
+.bar i { position: absolute; top: 0; bottom: 0; animation: grow .4s calc(var(--i) * .09s) var(--out) backwards; } /* in step with the chart */
 .bans { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--mut); }
 .bans img { width: 22px; height: 22px; filter: grayscale(1); opacity: .55; }
 .note { font-size: 12px; margin-top: 10px; max-width: 70ch; }

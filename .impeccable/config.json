@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "frontend/src/pages/drafter.css"
+        ],
+        "createdAt": "2026-12-13T13:55:26.356Z",
+        "reason": "Claude triage: .cell.first::after is a bottom underline on an unrounded hero portrait marking the Enter target, not a side bar on a rounded box; same exception already recorded in frontend/.impeccable/config.json"
+      }
+    ]
+  }
+}

@@ -4,31 +4,37 @@
 .rteams h3 { font: 600 14px var(--cond); margin-bottom: 6px; }
 .rslots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
 .rslots div { aspect-ratio: 16 / 9; background: var(--raise); position: relative; overflow: hidden; }
-.rslots img { width: 100%; height: 100%; object-fit: cover; animation: drop .28s cubic-bezier(.2, .8, .3, 1); }
+.rslots img { width: 100%; height: 100%; object-fit: cover; animation: from-left .4s var(--out), fade .2s; }
+.rteams .d .rslots img { animation-name: from-right, fade; }
+.rslots div { transition: opacity .3s; }
+.hold .rslots div:not(.now) { opacity: .3; } /* the key pick has the board to itself */
 .rslots .now { outline: 2px solid var(--acc); outline-offset: 1px; overflow: visible; }
 
-.stage { display: grid; grid-template-columns: 42% minmax(0, 1fr); height: 284px; margin: 12px 0 8px; background: var(--band); overflow: hidden; }
-.stage.r { background: #27340f; }
-.stage.d { background: #431c12; }
+.stage { display: grid; --art: 42%; grid-template-columns: var(--art) minmax(0, 1fr); height: 284px; margin: 12px 0 8px; background: var(--band); overflow: hidden; position: relative; }
+/* each pick's backdrop wipes in from its team's side, over the last one */
+.wipe { position: absolute; inset: 0; animation: wipe-r .5s var(--out); }
+.wipe.d { animation-name: wipe-d; }
+.sinfo { position: relative; }
 .sart { position: relative; min-width: 0; }
-.sart img { position: absolute; }
-.render { height: 135%; width: 100%; top: -4%; left: 4%; object-fit: cover; object-position: 50% 0; opacity: 0; transform: translateX(-24px); }
-/* stands on the floor of the stage; never taller than its width, or cropping would lose the face */
-.render.cut { height: auto; aspect-ratio: 1; max-height: 100%; top: auto; bottom: 0; left: 0; object-position: 50% 0; }
-.ready .render { opacity: 1; transform: none; transition: opacity .25s ease-out, transform .5s cubic-bezier(.2, .8, .3, 1); }
-.port { left: 28px; right: 0; top: 50%; width: calc(100% - 28px); translate: 0 -50%; animation: drop .28s cubic-bezier(.2, .8, .3, 1); }
+/* all cutouts share one framing (400 by 250); the soft right edge hides where wide ones are cut off */
+.sart img { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; mask-image: linear-gradient(90deg, #000 84%, transparent); }
 .sinfo { padding: 22px 28px; align-self: center; min-width: 0; }
 .sinfo .who { color: var(--ink2); font-weight: 500; }
-.sinfo .name { font: 700 40px/1.05 var(--cond); margin-top: 2px; }
+.sinfo .name { font: 700 40px/1.05 var(--cond); margin-top: 2px; animation: reveal .45s .08s var(--out) backwards; }
 .nums { display: flex; align-items: center; gap: 18px; margin-top: 8px; }
-.delta { font: 700 44px/1 var(--cond); }
-.key .delta { font-size: 92px; animation: hit .4s cubic-bezier(.2, .8, .3, 1); }
-.stage.d .delta.dir { color: #ff8f78; }
+.delta { font: 700 44px/1 var(--cond); animation: rise .35s .08s var(--out) backwards; } /* gains come up, losses come down */
+.delta.down { animation-name: sink; }
+.key .delta { font-size: 92px; animation: hit .5s .18s var(--out) backwards; }
+.key .why li { animation: rise .4s var(--out) backwards; }
+.why li:nth-child(1) { animation-delay: .5s; }
+.why li:nth-child(2) { animation-delay: .6s; }
+.why li:nth-child(3) { animation-delay: .7s; }
+.stage .delta.dir { color: #ff8f78; }
 .est { color: var(--ink2); font-size: 14px; max-width: 32ch; }
 .est b { display: block; font: 700 24px/1.1 var(--cond); color: var(--ink); }
 .why { list-style: none; margin-top: 12px; font-size: 14px; color: var(--ink2); }
 .why b { color: var(--ink); }
-.stage .mut { color: #b4bfc8; }
+.stage .mut { color: #c6bbb6; }
 
 .rctl { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .rctl button { border: 1px solid var(--line2); border-radius: 4px; padding: 6px 14px; font-weight: 600; font-size: 14px; }
@@ -36,18 +42,27 @@
 .rctl .main { background: var(--ink); color: var(--bg); border-color: var(--ink); min-width: 84px; }
 .rctl .mut { margin-left: 6px; font-size: 13px; }
 
-@keyframes drop { from { opacity: 0; transform: translateY(-14px); } }
-@keyframes hit { from { opacity: 0; transform: scale(1.35); } }
-@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-.chart .draw { stroke-dasharray: 1; animation: draw .4s ease-out; }
+@keyframes wipe-r { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes wipe-d { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(-10% 0); } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes sink { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes hit { from { opacity: 0; transform: scale(1.6); filter: blur(6px); } }
+@keyframes draw { from { stroke-dashoffset: 1.05; } to { stroke-dashoffset: 0; } }
+.chart .draw { stroke-dasharray: 1 1.1; animation: draw .4s ease-out backwards; }
+.mark circle { stroke-dasharray: 1 1.1; animation: draw .6s .2s var(--out) backwards; }
+.mark text { animation: fade .3s .4s backwards; }
+/* a finished review: the line runs through the draft once, then rings the biggest swing */
+.sweep .draw { animation-duration: .16s; animation-timing-function: linear; animation-delay: calc(var(--i) * .09s); }
+.sweep .mark circle, .sweep .mark text { animation-delay: 1s; }
 
 @container (max-width: 680px) {
   .rteams { gap: 10px; }
   .rslots { gap: 3px; }
-  .stage { grid-template-columns: 36% minmax(0, 1fr); height: 350px; }
+  .stage { --art: 40%; height: 350px; }
+  .sart img { height: 58%; } /* narrow column: smaller, so more than a slice of the hero shows */
   .sinfo { padding: 14px 14px 14px 16px; }
   .sinfo .name { font-size: 28px; }
-  .port { left: 10px; width: calc(100% - 10px); }
   .nums { flex-direction: column; align-items: flex-start; gap: 6px; }
   .key .delta { font-size: 56px; }
   .why { font-size: 13px; margin-top: 8px; }

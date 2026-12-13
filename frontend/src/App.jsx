@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { bundledHeroes, getHeroes } from './api.js'
 import { HeroesContext, navigate } from './shared.js'
+import { useMarker } from './motion.js'
 import Review from './pages/Review.jsx'
 import Drafter from './pages/Drafter.jsx'
 import Research from './pages/Research.jsx'
 
 
 const PAGES = [['/', 'Review', Review], ['/drafter', 'Drafter', Drafter], ['/research', 'Research', Research]]
+
+const clean = (path) => path.replace(/\/+$/, '') || '/'
+const pageIndex = (path) => Math.max(0, PAGES.findIndex(([p]) => p === clean(path)))
 
 const heroState = (list) => ({ list, byId: Object.fromEntries(list.map((h) => [h.id, h])) })
 
@@ -26,7 +31,19 @@ export default function App() {
   const [slot, setSlot] = useState(null) // page-specific control in the top bar
 
   useEffect(() => {
-    const on = () => setLoc({ path: window.location.pathname, search: window.location.search })
+    let at = pageIndex(window.location.pathname)
+    const on = (e) => {
+      const update = () => {
+        setLoc({ path: window.location.pathname, search: window.location.search })
+        if (!e.isTrusted) window.scrollTo({ top: 0, behavior: 'instant' }) // our own navigate(), not back or forward
+      }
+      // a hash jump stays on the page; the browser may also have animated a back swipe itself
+      const next = pageIndex(window.location.pathname), from = at
+      at = next
+      if (!document.startViewTransition || e.hasUAVisualTransition || window.location.hash) return update()
+      document.documentElement.dataset.go = next > from ? 'right' : next < from ? 'left' : 'same'
+      document.startViewTransition(() => flushSync(update)).ready.catch(() => { /* skipped: the page still updated */ })
+    }
     window.addEventListener('popstate', on)
     return () => window.removeEventListener('popstate', on)
   }, [])
@@ -34,8 +51,8 @@ export default function App() {
     getHeroes().then((list) => setHeroes(heroState(list)))
   }, [])
 
-  const clean = loc.path.replace(/\/+$/, '') || '/'
-  const page = PAGES.find(([p]) => p === clean) || PAGES[0]
+  const nav = useMarker()
+  const page = PAGES[pageIndex(loc.path)]
   const Page = page[2]
   useEffect(() => { document.title = page[1] === 'Review' ? 'Dota 2 Drafter' : `${page[1]} · Dota 2 Drafter` }, [page])
 
@@ -44,10 +61,10 @@ export default function App() {
       <div className="app">
         <header className="top">
           <Link to="/" className="mark">
-            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="1" y="1" width="16" height="16" fill="none" stroke="#d4a548" strokeWidth="2" /><path d="M5 12l3-3 2 2 3-5" fill="none" stroke="#ebe6db" strokeWidth="2" /></svg>
+            <img src="/favicon.png" alt="" width="24" height="24" />
             Dota 2 Drafter
           </Link>
-          <nav className="nav" aria-label="Main">
+          <nav className="nav" aria-label="Main" ref={nav}>
             {PAGES.map(([p, label]) => (
               <Link key={p} to={p} aria-current={page[0] === p ? 'page' : undefined}>{label}</Link>
             ))}

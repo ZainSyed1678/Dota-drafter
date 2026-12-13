@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { cap, keyNote, keyPick, pct } from '../shared.js'
+import { still } from '../motion.js'
 import Stage from './Stage.jsx'
 import StepChart from './StepChart.jsx'
 import './replay.css'
 
 const FIRST = 700, PICK = 900, HOLD = 3000 // ms: before pick 1, between picks, on the key pick
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * Plays a reviewed draft pick by pick, holding on the reviewed side's pick that moved the estimate most.
  * `at` is how many picks are on the board. Starts once it is on screen; with reduced motion it starts finished.
- * `art` is optional bundled art for the key hero.
  */
-export default function Replay({ data, side, heroes, art }) {
+export default function Replay({ data, side, heroes }) {
   const steps = data.steps, n = steps.length, key = keyPick(steps)
   const [at, setAt] = useState(() => (still() ? n : 0))
   const [playing, setPlaying] = useState(false)
@@ -25,9 +24,11 @@ export default function Replay({ data, side, heroes, art }) {
       setPlaying(true)
       io.disconnect()
     }, { threshold: 0.75 })
-    io.observe(root.current)
+    io.observe(root.current.querySelector('.stage')) // the whole replay can be taller than the window
     return () => io.disconnect()
   }, [])
+  // fetch the cutouts ahead of their turn
+  useEffect(() => { steps.forEach((s) => { new Image().src = heroes[s.hero]?.cutout }) }, [steps, heroes])
   useEffect(() => {
     if (!playing) return
     const t = setTimeout(() => (at < n ? setAt(at + 1) : setPlaying(false)), at === 0 ? FIRST : at === key.order + 1 ? HOLD : PICK)
@@ -45,7 +46,7 @@ export default function Replay({ data, side, heroes, art }) {
   }
 
   return (
-    <div className="replay" ref={root}>
+    <div className={`replay${playing && isKey ? ' hold' : ''}`} ref={root}>
       <div className="rteams">
         {['radiant', 'dire'].map((t) => (
           <div key={t} className={t[0]}>
@@ -61,9 +62,8 @@ export default function Replay({ data, side, heroes, art }) {
         ))}
       </div>
 
-      {/* Always mounted once the first pick lands, so the key hero's art loads ahead of its moment */}
       {cur ? (
-        <Stage cur={cur} side={side} heroes={heroes} art={art} artHero={key.hero} big={isKey} note={isKey && keyNote(data, side)}>
+        <Stage cur={cur} side={side} heroes={heroes} big={isKey} note={isKey && keyNote(data, side)}>
           {best && <li>{cur.rank === 1 ? "Also the model's top choice" : <>Model's top choice: {heroes[best.hero]?.name} <b>{pct(best.win_prob)}</b></>}</li>}
         </Stage>
       ) : (

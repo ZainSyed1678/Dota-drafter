@@ -7,6 +7,9 @@ import Runner, { FactorKey } from '../components/Runner.jsx'
 import StepChart from '../components/StepChart.jsx'
 import Replay from '../components/Replay.jsx'
 import Stage from '../components/Stage.jsx'
+import Count from '../components/Count.jsx'
+import Loading from '../components/Loading.jsx'
+import { useMarker } from '../motion.js'
 import { FEATURED } from '../featured.js'
 import './review.css'
 
@@ -39,6 +42,7 @@ function Featured() {
   const { byId } = useHeroes()
   const [sel, setSel] = useState(0)
   const [fresh, setFresh] = useState({}) // match id -> review from the live model
+  const tabs = useMarker()
   const ex = FEATURED[sel]
   useEffect(() => {
     let live = true
@@ -51,10 +55,10 @@ function Featured() {
   const href = `/?match=${ex.id}&side=${side}`
   return (
     <section className="featured" aria-label="Draft replays">
-      <div className="ftabs">
+      <div className="ftabs" ref={tabs}>
         {FEATURED.map((f, i) => <button key={f.id} aria-pressed={i === sel} onClick={() => setSel(i)}>{f.label}</button>)}
       </div>
-      <Replay key={ex.id} data={fresh[ex.id] || ex.data} side={side} heroes={byId} art={ex.art} />
+      <Replay key={ex.id} data={fresh[ex.id] || ex.data} side={side} heroes={byId} />
       <p className="fnote">{ex.note} <b className={winner === 'radiant' ? 'rad' : 'dir'}>{cap(winner)} won</b> in {clock(ex.duration)}.{' '}
         <a href={href} onClick={(e) => { e.preventDefault(); navigate(href) }}>Open the full review</a></p>
     </section>
@@ -82,7 +86,7 @@ function PlayerMatches({ account }) {
     getRecentMatches(account).then((list) => live && setState({ list }), (e) => live && setState({ error: e.message }))
     return () => { live = false }
   }, [account])
-  if (state.loading) return <p className="loading pad">Loading recent matches for player {account}…</p>
+  if (state.loading) return <Loading>Loading recent matches for player {account}…</Loading>
   if (state.error) return <div className="pad"><p className="msg err">{state.error}</p></div>
   return (
     <section className="pad">
@@ -125,7 +129,7 @@ function Alternatives({ step, heroes }) {
     <>
       <div className="h3row"><h3>At P{step.order + 1}, the model's top choices</h3><FactorKey /></div>
       {top.map((r, i) => (
-        <Runner key={r.hero} rank={r.picked ? step.rank : i + 1} hero={heroes[r.hero]} winProb={r.p}
+        <Runner key={`${step.order}-${r.hero}`} rank={r.picked ? step.rank : i + 1} hero={heroes[r.hero]} winProb={r.p}
           sub={r.picked ? rankText(step) : `${signed(r.gain)} vs ${picked?.name}`} breakdown={r} heroes={heroes}>
           {r.picked && <span className="tag">picked</span>}
         </Runner>
@@ -152,7 +156,6 @@ function Result({ match, side, data }) {
   const selected = steps[sel]
   const other = side === 'radiant' ? 'dire' : 'radiant'
   const won = match.radiantWin === (side === 'radiant')
-  const art = FEATURED.find((f) => keyPick(f.data.steps).hero === selected.hero)?.art
   function show(order) {
     setSel(order)
     setReplaying(false)
@@ -178,18 +181,18 @@ function Result({ match, side, data }) {
         <div className="wc">
           <span className="lab">Estimated win chance, first pick to last</span>
           <span className="from">{pct(data.start_win_prob)}</span>
-          <svg width="34" height="14" viewBox="0 0 34 14" aria-label="to"><path d="M0 7h30M24 1l6 6-6 6" fill="none" stroke="#95a3b0" strokeWidth="1.5" /></svg>
-          <span className={`to ${data.final_win_prob >= data.start_win_prob ? 'rad' : 'dir'}`}>{(100 * data.final_win_prob).toFixed(1)}<small>%</small></span>
+          <svg width="34" height="14" viewBox="0 0 34 14" aria-label="to"><path d="M0 7h30M24 1l6 6-6 6" fill="none" stroke="#a59a96" strokeWidth="1.5" /></svg>
+          <span className={`to ${data.final_win_prob >= data.start_win_prob ? 'rad' : 'dir'}`}><Count value={data.final_win_prob} from={data.start_win_prob} ms={1000} format={(p) => (100 * p).toFixed(1)} /><small>%</small></span>
         </div>
       </section>
       {match.notice && <p className="msg warn pad-x">{match.notice}</p>}
       {newHeroNote(steps.map((s) => s.hero), byId) && <p className="msg warn pad-x">{newHeroNote(steps.map((s) => s.hero), byId)}</p>}
 
       <div ref={top} className="top-part">
-        {replaying ? <Replay data={data} side={side} heroes={byId} art={FEATURED.find((f) => keyPick(f.data.steps).hero === steps[key].hero)?.art} /> : <>
+        {replaying ? <Replay data={data} side={side} heroes={byId} /> : <>
           <section className="toprow" aria-label={`Pick ${sel + 1}`}>
             <div className="stagebox">
-              <Stage key={sel} cur={selected} side={side} heroes={byId} art={art} big note={sel === key && keyNote(data, side)}>
+              <Stage key={sel} cur={selected} side={side} heroes={byId} big note={sel === key && keyNote(data, side)}>
                 <li>{selected.rank ? <>Model rank <b>{rankText(selected)}</b></> : 'Too new for the model to rank'}</li>
               </Stage>
             </div>
@@ -211,7 +214,7 @@ function Result({ match, side, data }) {
                   const isSel = s.order === sel
                   const w = Math.min(28, Math.round(Math.abs(s.swing) * 10))
                   return (
-                    <tr key={s.order} className={`${isSel ? 'sel' : ''}${s.ours ? ' ours' : ''}`}>
+                    <tr key={s.order} style={{ '--i': s.order }} className={`${isSel ? 'sel' : ''}${s.ours ? ' ours' : ''}`}>
                       <td className="code">{s.ours
                         ? <button onClick={() => show(s.order)} aria-pressed={isSel} aria-label={`Show alternatives at pick ${s.order + 1}`}>P{s.order + 1}</button>
                         : `P${s.order + 1}`}</td>
@@ -219,7 +222,7 @@ function Result({ match, side, data }) {
                       <td className={`team ${s.team === 'radiant' ? 'rad' : 'dir'}`}>{cap(s.team)}</td>
                       <td className="n">{pct(s.win_prob_after)}</td>
                       <td className="n"><span className="chg"><span className="bar" aria-hidden="true">
-                        <i style={s.swing >= 0 ? { left: '50%', width: w, background: 'var(--rad)' } : { right: '50%', width: w, background: 'var(--dir)' }} />
+                        <i style={s.swing >= 0 ? { left: '50%', width: w, background: 'var(--rad)', transformOrigin: '0 0' } : { right: '50%', width: w, background: 'var(--dir)', transformOrigin: '100% 0' }} />
                       </span>{signed(s.swing)}</span></td>
                       <td className={`n${s.ours ? '' : ' mut'}`}>{s.ours ? rankText(s) : 'their pick'}</td>
                     </tr>
@@ -275,7 +278,7 @@ function MatchReview({ id, side: wantSide }) {
     return () => { live = false }
   }, [id, wantSide])
   if (state.error) return <div className="pad"><p className="msg err">{state.error}</p></div>
-  if (state.loading) return <p className="loading pad" role="status">{state.loading}</p>
+  if (state.loading) return <Loading>{state.loading}</Loading>
   return <Result key={`${id}-${state.side}`} {...state} />
 }
 

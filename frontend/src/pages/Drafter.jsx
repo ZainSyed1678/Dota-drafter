@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { newHeroNote, signed, useHeroes } from '../shared.js'
 import { suggest } from '../api.js'
 import { FEATURED } from '../featured.js'
+import { land, useMarker, useReorder } from '../motion.js'
 import Runner, { FactorKey } from '../components/Runner.jsx'
 import './drafter.css'
 
@@ -35,11 +36,22 @@ function matches(name, q) {
   return n.startsWith(q) || n.split(/[\s-]+/).some((w) => w.startsWith(q))
 }
 
-function Slot({ hero, team, onRemove }) {
+/** Image that flies in from the grid cell it was picked from. `originRef` holds the last pick: { id, rect }. */
+function Landing({ id, originRef, ...img }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    if (originRef.current?.id !== id) return
+    land(ref.current, originRef.current.rect)
+    originRef.current = null
+  }, [id, originRef])
+  return <img ref={ref} alt="" {...img} />
+}
+
+function Slot({ hero, team, originRef, onRemove }) {
   if (!hero) return <div className="dslot empty"><i>Open</i></div>
   return (
     <div className={`dslot ${team}`}>
-      <img src={hero.portrait} alt="" />
+      <Landing id={hero.id} originRef={originRef} src={hero.portrait} />
       <div><b>{hero.name}</b><button onClick={onRemove} aria-label={`Remove ${hero.name}`}>×</button></div>
     </div>
   )
@@ -60,7 +72,10 @@ export default function Drafter({ setSlot }) {
   const hits = useMemo(() => findHeroes(list, used, query), [list, used, query])
   const first = hits[0]
 
+  const originRef = useRef(null)
   function add(id, where) {
+    const cell = document.querySelector(`.cell[data-id="${id}"]`)
+    if (cell) originRef.current = { id, rect: cell.getBoundingClientRect() }
     setDraft((d) => {
       if ([...d.ally, ...d.enemy, ...d.bans].includes(id) || d[where].length >= LIMIT[where]) return d
       return { ...d, [where]: [...d[where], id] }
@@ -130,6 +145,8 @@ export default function Drafter({ setSlot }) {
   const error = res.key === key ? res.error : null
 
   const cands = full ? [] : (res.data?.categories?.[role] || []).filter((s) => !easy || s.difficulty === 'Easy').slice(0, 5)
+  const tabs = useMarker()
+  const rows = useReorder(cands.map((s) => s.id).join())
   const sugRank = Object.fromEntries(cands.map((s, i) => [s.id, i + 1]))
   const where = (id) => draft.ally.includes(id) ? 'ally' : draft.enemy.includes(id) ? 'enemy' : draft.bans.includes(id) ? 'bans' : null
   const status = !query ? 'Start typing a hero name. No need to click anywhere first.'
@@ -140,18 +157,18 @@ export default function Drafter({ setSlot }) {
       <section className="strip" aria-label="Draft">
         <div className="grp">
           <h2 className="rad">Your team <span>{draft.ally.length} of 5</span></h2>
-          <div className="dslots">{[0, 1, 2, 3, 4].map((i) => <Slot key={i} team="ally" hero={byId[draft.ally[i]]} onRemove={() => remove(draft.ally[i], 'ally')} />)}</div>
+          <div className="dslots">{[0, 1, 2, 3, 4].map((i) => <Slot key={i} team="ally" originRef={originRef} hero={byId[draft.ally[i]]} onRemove={() => remove(draft.ally[i], 'ally')} />)}</div>
         </div>
         <div className="grp">
           <h2 className="dir">Enemy <span>{draft.enemy.length} of 5</span></h2>
-          <div className="dslots">{[0, 1, 2, 3, 4].map((i) => <Slot key={i} team="enemy" hero={byId[draft.enemy[i]]} onRemove={() => remove(draft.enemy[i], 'enemy')} />)}</div>
+          <div className="dslots">{[0, 1, 2, 3, 4].map((i) => <Slot key={i} team="enemy" originRef={originRef} hero={byId[draft.enemy[i]]} onRemove={() => remove(draft.enemy[i], 'enemy')} />)}</div>
         </div>
         <div className="grp bansgrp">
           <h2>Bans <span>{draft.bans.length}</span></h2>
           <div className="dbans">
             {draft.bans.map((b) => (
               <button key={b} onClick={() => remove(b, 'bans')} aria-label={`Remove ban ${byId[b]?.name}`} title={`${byId[b]?.name}: click to remove`}>
-                <img src={byId[b]?.icon} alt="" width="32" height="32" />
+                <Landing id={b} originRef={originRef} src={byId[b]?.icon} width="32" height="32" />
               </button>
             ))}
             {draft.bans.length === 0 && <span className="mut none">None yet</span>}
@@ -190,7 +207,7 @@ export default function Drafter({ setSlot }) {
                     const dim = (query && (w || !matches(h.name, query)))
                     const cls = ['cell', w, dim && 'dim', first?.id === h.id && 'first', !w && sugRank[h.id] && 'sug'].filter(Boolean).join(' ')
                     return (
-                      <button key={h.id} className={cls} disabled={!!w} title={h.name}
+                      <button key={h.id} data-id={h.id} className={cls} disabled={!!w} title={h.name}
                         aria-label={w ? `${h.name}, ${w === 'bans' ? 'banned' : w === 'ally' ? 'on your team' : 'on the enemy team'}` : `Add ${h.name}`}
                         onClick={(e) => add(h.id, e.altKey ? 'bans' : e.shiftKey ? 'enemy' : target)}>
                         <img src={h.portrait} alt="" loading="lazy" />
@@ -210,7 +227,7 @@ export default function Drafter({ setSlot }) {
 
         <aside className="sugg" aria-label="Suggestions">
           <h2>Best picks for your team <span className={`live${loading ? ' busy' : ''}`}>{loading ? 'Updating…' : 'Updated after every change'}</span></h2>
-          <div className="tabs" role="tablist" aria-label="Position">
+          <div className="tabs" ref={tabs} role="tablist" aria-label="Position">
             {ROLES.map(([k, label]) => <button key={k} role="tab" aria-selected={role === k} onClick={() => setRole(k)}>{label}</button>)}
           </div>
           <div className="opts">
@@ -221,7 +238,7 @@ export default function Drafter({ setSlot }) {
           {newHeroNote([...draft.ally, ...draft.enemy], byId) && <p className="msg">{newHeroNote([...draft.ally, ...draft.enemy], byId)}</p>}
           {error && <p className="msg err">{error}</p>}
           {res.data && !full && !cands.length && <p className="msg">No beginner-friendly heroes in the top ten for this position. Turn the filter off to see them all.</p>}
-          <div className={(loading || error) && res.data ? 'stale' : ''}>
+          <div ref={rows} className={`rows${(loading || error) && res.data ? ' stale' : ''}`}>
             {cands.map((s, i) => (
               <Runner key={s.id} big={i === 0} rank={i + 1} hero={byId[s.id]} winProb={s.win_probability ?? 0.5 + s.score}
                 sub={s.breakdown ? `${signed(s.breakdown.gain)} vs average pick` : ''} breakdown={s.breakdown} heroes={byId}
