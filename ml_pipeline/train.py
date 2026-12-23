@@ -73,8 +73,14 @@ def load_matches(path: str) -> pd.DataFrame:
     return df.sort_values("match_id").reset_index(drop=True)
 
 
+_hero_cache = None  # the last list fetched from OpenDota, so a run can fetch it before collection uses up the quota
+
+
 def load_hero_map():
     """Hero names and coarse roles from OpenDota, else the copy shipped with the default model."""
+    global _hero_cache
+    if _hero_cache is not None:
+        return _hero_cache
     try:
         resp = requests.get("https://api.opendota.com/api/heroes", timeout=8)
         resp.raise_for_status()
@@ -88,6 +94,7 @@ def load_hero_map():
             if {"Initiator", "Durable"} & set(h.get("roles", [])): r.add("offlane")
             if "Support" in h.get("roles", []): r.add("support")
             roles[int(h["id"])] = sorted(r) or ["offlane"]
+        _hero_cache = (hero_map, roles)
         return hero_map, roles
     except Exception as e:
         print(f"OpenDota heroes unavailable ({e}); using {DEFAULT_MODEL_DIR.name} hero files")

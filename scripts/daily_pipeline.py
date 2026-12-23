@@ -28,7 +28,7 @@ if str(scripts_dir) not in sys.path:
     sys.path.insert(0, str(scripts_dir))
 
 from patch_aware_collector import resolve_current_patch
-from train_from_psql import train_from_postgres
+from train_from_psql import FAILED, KEPT, PASSED, train_from_postgres
 
 
 def run_collector(patch: str, max_calls: int = 1500, target: int = 50000, exhaust_api: bool = False) -> bool:
@@ -68,8 +68,8 @@ def run_collector(patch: str, max_calls: int = 1500, target: int = 50000, exhaus
         return False
 
 
-def run_retrain(patch: str, version: str = None, baseline: str = None) -> bool:
-    """Retrain from PostgreSQL; False if training or the gate fails."""
+def run_retrain(patch: str, version: str = None, baseline: str = None) -> str:
+    """Retrain from PostgreSQL: "passed", "kept" (not clearly better than the live model) or "failed"."""
     print(f"\n=== Step 2: Retraining model from PostgreSQL (Version: {version}, baseline: {baseline}) ===")
     return train_from_postgres(patch=patch, version=version, baseline=baseline)
 
@@ -112,7 +112,18 @@ def notify_backend_reload(backend_url: str, version: str = None, admin_key: str 
         return False
 
 
-def send_telegram_alert(version: str, patch: str):
+def github_output(**values):
+    """Hand results to later workflow steps and show a line on the run's summary page (no-op outside Actions)."""
+    out, summary = os.environ.get("GITHUB_OUTPUT"), os.environ.get("GITHUB_STEP_SUMMARY")
+    if out:
+        with open(out, "a") as f:
+            f.writelines(f"{k}={v}\n" for k, v in values.items())
+    if summary and values.get("note"):
+        with open(summary, "a") as f:
+            f.write(values["note"] + "\n")
+
+
+def send_telegram_alert(version: str, patch: str, status: str = PASSED):
     """Optionally broadcast daily summary to Telegram if chat ID is set."""
     token = os.environ.get("TELEGRAM_TOKEN")
     chat_id = os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("ADMIN_CHAT_ID")
@@ -124,8 +135,9 @@ def send_telegram_alert(version: str, patch: str):
         "━━━━━━━━━━━━━━━━━━━━━\n"
         f"• *Model Version:* `{version}`\n"
         f"• *Active Patch:* `{patch}`\n"
-        "• *Status:* passed the gate; publishing as a GitHub release\n"
-        "━━━━━━━━━━━━━━━━━━━━━\n"
+        + ("• *Status:* passed the gate; publishing as a GitHub release\n" if status == PASSED
+           else "• *Status:* not clearly better than the live model; kept the live model\n")
+        + "━━━━━━━━━━━━━━━━━━━━━\n"
         "Send `/matches` or `/model` on Telegram for live telemetry."
     )
     try:
@@ -164,6 +176,11 @@ def main():
     print(f"  Patch: {args.patch} | Version: {version} | Baseline: {args.baseline} | Exhaust: {args.exhaust_api}")
     print("============================================================")
 
+    # Hero list first: collection runs until OpenDota's daily quota is used up, after which this call fails.
+    # Training reuses this copy (train_from_psql put the repo root on sys.path).
+    from ml_pipeline.train import load_hero_map
+    load_hero_map()
+
     # 1. Collection
     if not args.skip_collect:
         run_collector(patch=args.patch, max_calls=args.max_calls, target=args.target, exhaust_api=args.exhaust_api)
@@ -171,10 +188,18 @@ def main():
         print("[Collector] Skipped via --skip-collect flag.")
 
     # 2. Retraining
-    train_success = run_retrain(patch=args.patch, version=version, baseline=args.baseline)
-    if not train_success:
-        print("\n[Pipeline ERROR] Training failed or the model did not pass the gate. Exiting with status 1.")
+    status = run_retrain(patch=args.patch, version=version, baseline=args.baseline)
+    if status == FAILED:
+        github_output(published="false", note=f"Training failed for {version}; nothing published.")
+        print("\n[Pipeline ERROR] Training or the gate could not run. Exiting with status 1.")
         sys.exit(1)
+    if status == KEPT:
+        github_output(published="false",
+                      note=f"Kept the live model: {version} trained fine but was not clearly better (gate report in the log).")
+        send_telegram_alert(version=version, patch=args.patch, status=KEPT)
+        print(f"\n[Pipeline] Kept the live model: {version} was not clearly better. Nothing to publish.")
+        return
+    github_output(published="true", note=f"{version} passed the gate; publishing it.")
 
     # 3. Backend Hot-Reload Ping
     notify_backend_reload(backend_url=args.backend_url, version=version, admin_key=args.admin_key)

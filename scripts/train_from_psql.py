@@ -2,7 +2,8 @@
 
 The newest clean current-patch matches (ranked All Pick, >= 15 min) are held out of training
 and used by ml_pipeline/gate.py to compare the new model with --baseline (the live model).
-Returns failure when the gate fails or cannot run, so the workflow does not publish.
+Returns "passed" (publish it), "kept" (trained fine but not clearly better: the live model stays)
+or "failed" (training or the gate could not run). Only "passed" is published.
 
     python scripts/train_from_psql.py --patch 7.42 --version v2026.12.07 --baseline /tmp/baseline
 """
@@ -48,12 +49,15 @@ def split_holdout(df: pd.DataFrame, patch: str):
     return df[df["match_id"] < holdout["match_id"].min()], holdout
 
 
-def train_from_postgres(patch: str, version: str = None, baseline: str = None) -> bool:
+PASSED, KEPT, FAILED = "passed", "kept", "failed"
+
+
+def train_from_postgres(patch: str, version: str = None, baseline: str = None) -> str:
     version = version or datetime.datetime.now().strftime("v%Y.%m.%d")
     db_url = os.environ.get("DATABASE_URL")
     if not db_url:
         print("DATABASE_URL is not set")
-        return False
+        return FAILED
     with psycopg2.connect(db_url, connect_timeout=15) as conn:
         df = pd.read_sql(QUERY, conn)
     print(f"{len(df):,} matches in PostgreSQL; by patch: {df['patch'].value_counts().to_dict()}")
@@ -61,7 +65,7 @@ def train_from_postgres(patch: str, version: str = None, baseline: str = None) -
     train_df, holdout = split_holdout(df, patch)
     if baseline and holdout is None:
         print(f"Gate cannot run: need {MIN_HOLDOUT * 5} clean {patch} matches for a {MIN_HOLDOUT}-match holdout")
-        return False
+        return FAILED
 
     data_dir = ROOT / "data"
     data_dir.mkdir(exist_ok=True)
@@ -72,7 +76,7 @@ def train_from_postgres(patch: str, version: str = None, baseline: str = None) -
 
     if not baseline:
         print("No --baseline given: gate skipped")
-        return True
+        return PASSED
     holdout_path = data_dir / f"holdout_{version}.parquet"
     holdout.drop(columns="clean").to_parquet(holdout_path)
     report = run_gate(out, Path(baseline), str(holdout_path))
@@ -80,7 +84,7 @@ def train_from_postgres(patch: str, version: str = None, baseline: str = None) -
     print_report(report)
     with open(out / "gate.json", "w") as f:
         json.dump(report, f, indent=2)
-    return report["passed"]
+    return PASSED if report["passed"] else KEPT
 
 
 def main():
@@ -89,7 +93,7 @@ def main():
     parser.add_argument("--version", default=None)
     parser.add_argument("--baseline", default=None, help="Model folder to beat (the live release)")
     args = parser.parse_args()
-    if not train_from_postgres(args.patch, args.version, args.baseline):
+    if train_from_postgres(args.patch, args.version, args.baseline) == FAILED:
         sys.exit(1)
 
 

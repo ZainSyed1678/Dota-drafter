@@ -49,6 +49,7 @@ jobs:
           fi
 
       - name: Collect matches, retrain, gate against the baseline
+        id: train
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           OPENDOTA_API_KEY: ${{ secrets.OPENDOTA_API_KEY }}
@@ -57,10 +58,12 @@ jobs:
           BACKEND_URL: ''  # reload happens below, after the release exists
         run: |
           # --patch defaults to auto: latest patch from OpenDota, fails instead of guessing.
-          # Exits 1 when the new model does not beat the baseline, so nothing is published.
+          # A model that is not clearly better than the baseline is "kept": the run stays green and
+          # published=false skips the two steps below. Only a real failure (crash, no data) exits 1.
           python scripts/daily_pipeline.py --version "$VERSION" --max-calls 1500 --exhaust-api --baseline "$BASELINE"
 
       - name: Publish model as a GitHub release
+        if: steps.train.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -71,6 +74,7 @@ jobs:
           gh release create "model-$VERSION" model.tar.gz --title "Model $VERSION" --notes-file notes.txt --latest
 
       - name: Reload the live API
+        if: steps.train.outputs.published == 'true'
         env:
           ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
         run: |
