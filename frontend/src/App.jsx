@@ -5,12 +5,13 @@ import { HeroesContext, navigate } from './shared.js'
 import { useMarker } from './motion.js'
 import Review from './pages/Review.jsx'
 import Drafter from './pages/Drafter.jsx'
-import Research from './pages/Research.jsx'
+import Findings from './pages/Findings.jsx'
+import Play from './pages/Play.jsx'
 
+const PAGES = [['/', 'Review', Review], ['/drafter', 'Drafter', Drafter], ['/play', 'Play', Play], ['/findings', 'Findings', Findings]]
 
-const PAGES = [['/', 'Review', Review], ['/drafter', 'Drafter', Drafter], ['/research', 'Research', Research]]
-
-const clean = (path) => path.replace(/\/+$/, '') || '/'
+const MOVED = { '/research': '/findings' } // old links keep working
+const clean = (path) => { const p = path.replace(/\/+$/, '') || '/'; return MOVED[p] || p }
 const pageIndex = (path) => Math.max(0, PAGES.findIndex(([p]) => p === clean(path)))
 
 const heroState = (list) => ({ list, byId: Object.fromEntries(list.map((h) => [h.id, h])) })
@@ -54,14 +55,14 @@ export default function App() {
   const nav = useMarker()
   const page = PAGES[pageIndex(loc.path)]
   const Page = page[2]
-  useEffect(() => { document.title = page[1] === 'Review' ? 'Dota 2 Drafter' : `${page[1]} · Dota 2 Drafter` }, [page])
+  useEffect(() => { document.title = page[1] === 'Review' ? 'Dota 2 Drafter' : `${page[1] === 'Play' ? 'Beat the model' : page[1]} · Dota 2 Drafter` }, [page])
 
   return (
     <HeroesContext.Provider value={heroes}>
       <div className="app">
         <header className="top">
           <Link to="/" className="mark">
-            <img src="/favicon.png" alt="" width="24" height="24" />
+            <img src="/favicon.svg" alt="" width="32" height="32" />
             Dota 2 Drafter
           </Link>
           <nav className="nav" aria-label="Main" ref={nav}>

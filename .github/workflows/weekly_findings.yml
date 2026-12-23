@@ -1,0 +1,84 @@
+name: Weekly Findings Update
+
+# Recalculates the numbers on the Findings page from every match collected so far and commits them to main.
+# Vercel deploys that commit. Matches themselves are collected by daily_retrain.yml.
+on:
+  schedule:
+    # Mondays at 14:17 UTC, well after a collection run that started the same morning
+    - cron: '17 14 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write  # commit findings.json
+
+concurrency:
+  group: findings
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Recalculate and Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          npm --prefix frontend ci
+
+      - name: Fetch the live model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Newest release; before the first release, the default model in the repo
+          if gh release download --pattern model.tar.gz --dir "$RUNNER_TEMP"; then
+            mkdir "$RUNNER_TEMP/model" && tar -xzf "$RUNNER_TEMP/model.tar.gz" -C "$RUNNER_TEMP/model"
+            echo "MODEL=$RUNNER_TEMP/model" >> "$GITHUB_ENV"
+          else
+            echo "MODEL=backend/model/v2026.12.07" >> "$GITHUB_ENV"
+          fi
+
+      - name: Recalculate the numbers
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python scripts/build_findings.py --model "$MODEL"
+
+      # A commit made with the workflow's own token does not start ci.yml, so check it here
+      - name: Check the page still builds
+        run: |
+          npm --prefix frontend test
+          npm --prefix frontend run build
+
+      - name: Commit the new numbers
+        run: |
+          FILE=frontend/src/findings.json
+          if git diff --quiet -- "$FILE"; then
+            echo "No new matches since the last update; nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$FILE"
+          # [skip render]: only the website changed, so the API need not restart
+          git commit -m "chore(findings): weekly numbers $(date -u +%Y-%m-%d) [skip render]"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "Published new numbers." >> "$GITHUB_STEP_SUMMARY"

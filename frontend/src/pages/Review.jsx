@@ -73,6 +73,7 @@ function Intro() {
         <h1>See which picks won or lost your draft</h1>
         <p className="lede">Paste a ranked All Pick match. The model estimates your team's win chance after every pick, ranks each of your picks against every hero you could have taken, and shows its top alternatives with the counted games behind them.</p>
         <MatchForm big />
+        <p className="toplay">No match at hand? <a href="/play" onClick={(e) => { e.preventDefault(); navigate('/play') }}>Try to beat the model</a>: make the last pick in five real drafts, then call who won.</p>
       </section>
       <Featured />
     </div>

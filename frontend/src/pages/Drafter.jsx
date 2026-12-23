@@ -1,15 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { newHeroNote, signed, useHeroes } from '../shared.js'
+import { ATTRS, attrIcon, findHeroes, matches, newHeroNote, signed, useHeroes } from '../shared.js'
 import { suggest } from '../api.js'
 import { FEATURED } from '../featured.js'
 import { land, useMarker, useReorder } from '../motion.js'
 import Runner, { FactorKey } from '../components/Runner.jsx'
-import UsualItems from '../components/UsualItems.jsx'
+import BanList from '../components/BanList.jsx'
 import './drafter.css'
 
-const CDN = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/icons'
-const ATTRS = [['str', 'Strength', 'hero_strength'], ['agi', 'Agility', 'hero_agility'],
-  ['int', 'Intelligence', 'hero_intelligence'], ['all', 'Universal', 'hero_universal']]
 const ROLES = [['all', 'Any role'], ['carry', 'Pos 1'], ['mid', 'Pos 2'], ['offlane', 'Pos 3'], ['soft_support', 'Pos 4'], ['hard_support', 'Pos 5']]
 const TARGETS = [['ally', 'Your team'], ['enemy', 'Enemy'], ['bans', 'Ban']]
 const LIMIT = { ally: 5, enemy: 5, bans: 14 }
@@ -21,20 +18,6 @@ const START = {
   ally: SAMPLE.body.picks.slice(0, 5).filter((p) => p.team === 'radiant').map((p) => p.hero),
   enemy: SAMPLE.body.picks.slice(0, 5).filter((p) => p.team === 'dire').map((p) => p.hero),
   bans: SAMPLE.body.bans,
-}
-
-/** Available heroes matching the typed text, names that start with it first. */
-function findHeroes(list, used, query) {
-  if (!query) return []
-  const all = list.filter((h) => !used.has(h.id) && matches(h.name, query))
-  const pre = all.filter((h) => h.name.toLowerCase().startsWith(query))
-  return [...pre, ...all.filter((h) => !pre.includes(h))]
-}
-
-/** Dota's hero-grid search: the typed text matches the start of the name or of any word in it. */
-function matches(name, q) {
-  const n = name.toLowerCase().replace(' & ', ' ') // "bex bogg" finds Bex & Bogg
-  return n.startsWith(q) || n.split(/[\s-]+/).some((w) => w.startsWith(q))
 }
 
 /** Image that flies in from the grid cell it was picked from. `originRef` holds the last pick: { id, rect }. */
@@ -58,6 +41,33 @@ function Slot({ hero, team, originRef, onRemove }) {
   )
 }
 
+/**
+ * Suggestions for a draft ({ team, enemy, bans, side }), refreshed after every change; an older answer never replaces a
+ * newer one. `off` asks for nothing: that team is full, or the list is not on screen.
+ */
+function useSuggestions(body, off) {
+  const [res, setRes] = useState({})
+  const key = JSON.stringify(body)
+  useEffect(() => {
+    if (off) return
+    let t
+    let stopped = false
+    const load = () => suggest(JSON.parse(key))
+      .then((data) => !stopped && setRes({ key, data }))
+      .catch((e) => {
+        if (stopped) return
+        const offline = e instanceof TypeError // fetch itself failed: keep trying until the server answers
+        setRes((r) => ({ ...r, key, error: offline ? 'Could not reach the server. It may be waking up; suggestions will appear when it answers.' : e.message }))
+        if (offline) t = setTimeout(load, 5000)
+      })
+    t = setTimeout(load, 180)
+    return () => { stopped = true; clearTimeout(t) }
+  }, [key, off])
+  return { data: res.data, loading: !off && res.key !== key, error: !off && res.key === key ? res.error : null }
+}
+
+const OTHER = { radiant: 'dire', dire: 'radiant' }
+
 export default function Drafter({ setSlot }) {
   const { list, byId } = useHeroes()
   const [draft, setDraft] = useState(START)
@@ -66,7 +76,7 @@ export default function Drafter({ setSlot }) {
   const [role, setRole] = useState('all')
   const [easy, setEasy] = useState(false)
   const [q, setQ] = useState('')
-  const [res, setRes] = useState({})
+  const [banning, setBanning] = useState(false) // the panel shows what to ban instead of what to pick
 
   const used = useMemo(() => new Set([...draft.ally, ...draft.enemy, ...draft.bans]), [draft])
   const query = q.toLowerCase().trim()
@@ -124,31 +134,17 @@ export default function Drafter({ setSlot }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // suggestions refresh after every change; an older answer never replaces a newer one
-  const key = JSON.stringify([draft, side])
   const full = draft.ally.length >= 5
-  useEffect(() => {
-    if (full) return
-    let t
-    let stopped = false
-    const load = () => suggest({ team: draft.ally, enemy: draft.enemy, bans: draft.bans, side })
-      .then((data) => !stopped && setRes({ key, data }))
-      .catch((e) => {
-        if (stopped) return
-        const offline = e instanceof TypeError // fetch itself failed: keep trying until the server answers
-        setRes((r) => ({ ...r, key, error: offline ? 'Could not reach the server. It may be waking up; suggestions will appear when it answers.' : e.message }))
-        if (offline) t = setTimeout(load, 5000)
-      })
-    t = setTimeout(load, 180)
-    return () => { stopped = true; clearTimeout(t) }
-  }, [key, full, draft, side])
-  const loading = !full && res.key !== key
-  const error = res.key === key ? res.error : null
+  const { data, loading, error } = useSuggestions({ team: draft.ally, enemy: draft.enemy, bans: draft.bans, side }, full || banning)
+  // what to ban is the same question asked for the enemy: their best picks against your team
+  const enemyFull = draft.enemy.length >= 5
+  const bans = useSuggestions({ team: draft.enemy, enemy: draft.ally, bans: draft.bans, side: OTHER[side] ?? null }, enemyFull || !banning)
 
-  const cands = full ? [] : (res.data?.categories?.[role] || []).filter((s) => !easy || s.difficulty === 'Easy').slice(0, 5)
+  const busy = banning ? bans.loading : loading
+  const cands = full ? [] : (data?.categories?.[role] || []).filter((s) => !easy || s.difficulty === 'Easy').slice(0, 5)
   const tabs = useMarker()
   const rows = useReorder(cands.map((s) => s.id).join())
-  const sugRank = Object.fromEntries(cands.map((s, i) => [s.id, i + 1]))
+  const sugRank = banning ? {} : Object.fromEntries(cands.map((s, i) => [s.id, i + 1]))
   const where = (id) => draft.ally.includes(id) ? 'ally' : draft.enemy.includes(id) ? 'enemy' : draft.bans.includes(id) ? 'bans' : null
   const status = !query ? 'Start typing a hero name. No need to click anywhere first.'
     : hits.length ? `${hits.length} ${hits.length === 1 ? 'hero' : 'heroes'}, first is ${first.name}` : 'No available hero matches'
@@ -188,7 +184,7 @@ export default function Drafter({ setSlot }) {
               onChange={(e) => type(e.target.value.slice(0, 24))}
               onKeyDown={(e) => { if (e.key === 'Enter' && first) { add(first.id, target); type('') } }} />
             <nav className="jump" aria-label="Jump to attribute">
-              {ATTRS.map(([k, label, icon]) => <a key={k} href={`#${k}`} title={label}><img src={`${CDN}/${icon}.png`} alt={label} width="20" height="20" /></a>)}
+              {ATTRS.map(([k, label, icon]) => <a key={k} href={`#${k}`} title={label}><img src={attrIcon(icon)} alt={label} width="20" height="20" /></a>)}
             </nav>
           </div>
           <div className="hintrow">
@@ -201,7 +197,7 @@ export default function Drafter({ setSlot }) {
             const hs = list.filter((h) => h.attribute === k).sort((a, b) => a.name.localeCompare(b.name))
             return (
               <section key={k} id={k} className="attr" aria-label={label}>
-                <h3><img src={`${CDN}/${icon}.png`} alt="" width="18" height="18" />{label}<span>{hs.length}</span></h3>
+                <h3><img src={attrIcon(icon)} alt="" width="18" height="18" />{label}<span>{hs.length}</span></h3>
                 <div className="cells">
                   {hs.map((h) => {
                     const w = where(h.id)
@@ -227,7 +223,15 @@ export default function Drafter({ setSlot }) {
         </div>
 
         <aside className="sugg" aria-label="Suggestions">
-          <h2>Best picks for your team <span className={`live${loading ? ' busy' : ''}`}>{loading ? 'Updating…' : 'Updated after every change'}</span></h2>
+          <div className="seg view">Show<div>
+            <button aria-pressed={!banning} onClick={() => setBanning(false)}>Best picks</button>
+            <button aria-pressed={banning} onClick={() => setBanning(true)}>What to ban</button>
+          </div></div>
+          <h2>{banning ? "The enemy's best picks against you" : 'Best picks for your team'} <span className={`live${busy ? ' busy' : ''}`}>{busy ? 'Updating…' : 'Updated after every change'}</span></h2>
+          {banning && <BanList {...bans} full={enemyFull} heroes={byId}
+            onBan={draft.bans.length < LIMIT.bans ? (id) => add(id, 'bans') : null} />}
+          {/* hidden, not removed: the tab marker and row animations hold on to these elements */}
+          <div hidden={banning}>
           <div className="tabs" ref={tabs} role="tablist" aria-label="Position">
             {ROLES.map(([k, label]) => <button key={k} role="tab" aria-selected={role === k} onClick={() => setRole(k)}>{label}</button>)}
           </div>
@@ -238,16 +242,17 @@ export default function Drafter({ setSlot }) {
           {full && <p className="msg">Your team is complete. Remove a hero to see suggestions again.</p>}
           {newHeroNote([...draft.ally, ...draft.enemy], byId) && <p className="msg">{newHeroNote([...draft.ally, ...draft.enemy], byId)}</p>}
           {error && <p className="msg err">{error}</p>}
-          {res.data && !full && !cands.length && <p className="msg">No beginner-friendly heroes in the top ten for this position. Turn the filter off to see them all.</p>}
-          <div ref={rows} className={`rows${(loading || error) && res.data ? ' stale' : ''}`}>
+          {data && !full && !cands.length && <p className="msg">No beginner-friendly heroes in the top ten for this position. Turn the filter off to see them all.</p>}
+          <div ref={rows} className={`rows${(loading || error) && data ? ' stale' : ''}`}>
             {cands.map((s, i) => (
               <Runner key={s.id} big={i === 0} rank={i + 1} hero={byId[s.id]} winProb={s.win_probability ?? 0.5 + s.score}
                 sub={s.breakdown ? `${signed(s.breakdown.gain)} vs average pick` : ''} breakdown={s.breakdown} heroes={byId}
-                games={s.sample_size} confidence={s.confidence} extra={<UsualItems hero={s.id} />} />
+                games={s.sample_size} confidence={s.confidence} />
             ))}
           </div>
           {cands.length > 0 && <div className="keyrow"><FactorKey /></div>}
-          {!res.data && loading && !error && <p className="loading">Scoring every hero…</p>}
+          {!data && loading && !error && <p className="loading">Scoring every hero…</p>}
+          </div>
         </aside>
       </div>
     </div>

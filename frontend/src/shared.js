@@ -23,3 +23,22 @@ export const keyPick = (steps) => steps.filter((s) => s.ours).reduce((b, s) => (
 /** How to introduce the key pick: the opponent may have made the bigger move. */
 export const keyNote = (data, side) => (keyPick(data.steps).order === data.biggest_swing ? 'the one that moved it most' : `${cap(side)}'s biggest move`)
 export const signed = (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1)}`
+
+/** Hero attributes in the game's own order: key, name, icon. */
+export const ATTRS = [['str', 'Strength', 'hero_strength'], ['agi', 'Agility', 'hero_agility'],
+  ['int', 'Intelligence', 'hero_intelligence'], ['all', 'Universal', 'hero_universal']]
+export const attrIcon = (icon) => `https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/icons/${icon}.png`
+
+/** Available heroes matching the typed text, names that start with it first. */
+export function findHeroes(list, used, query) {
+  if (!query) return []
+  const all = list.filter((h) => !used.has(h.id) && matches(h.name, query))
+  const pre = all.filter((h) => h.name.toLowerCase().startsWith(query))
+  return [...pre, ...all.filter((h) => !pre.includes(h))]
+}
+
+/** Dota's hero-grid search: the typed text matches the start of the name or of any word in it. */
+export function matches(name, q) {
+  const n = name.toLowerCase().replace(' & ', ' ') // "bex bogg" finds Bex & Bogg
+  return n.startsWith(q) || n.split(/[\s-]+/).some((w) => w.startsWith(q))
+}

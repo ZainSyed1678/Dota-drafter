@@ -51,6 +51,7 @@
 .cell.first::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--acc); transform-origin: 0 0; animation: grow .25s var(--out); }
 .cell .t { position: absolute; left: 0; bottom: 0; font: 600 10.5px/14px var(--cond); font-style: normal; padding: 0 4px; letter-spacing: .03em; text-transform: uppercase; animation: fade .2s; }
 .cell.ally img, .cell.enemy img { opacity: .35; }
+.cell.bans { display: block; margin: 0; } /* .bans is also a row on the review page */
 .cell.bans img { filter: grayscale(1); opacity: .3; }
 .t.a { background: var(--rad); color: #141a04; }
 .t.e { background: var(--dir); color: #200a05; }
@@ -98,12 +99,14 @@
   .touchfind { display: block; flex: 1; min-width: 0; height: 38px; background: var(--raise); border: 1px solid var(--line2); border-radius: 4px; padding: 0 12px; }
 }
 
-/* Usual items on a suggestion: from OpenDota's item timings, the ranking ignores them */
-.usual { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 20px; margin-top: 4px; font: 500 12.5px var(--cond); color: var(--ink2); letter-spacing: .02em; }
-.usual .ul { color: var(--mut); text-transform: uppercase; font-size: 11px; letter-spacing: .07em; }
-.usual .ui { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.usual img { width: 24px; height: 18px; object-fit: cover; border-radius: 2px; background: var(--raise); }
-.usual .ut { color: var(--mut); }
-.usual .ut b { color: var(--ink); font-weight: 600; }
-.run.big .usual { font-size: 14px; }
-@media (max-width: 900px) { .run.big .usual { font-size: 12.5px; } }
+/* What to ban: the enemy's best picks, shown in place of the suggestions */
+.seg.view { margin-bottom: 12px; }
+.bannote { font-size: 12px; color: var(--mut); margin: 8px 0 4px; }
+.banlist { list-style: none; margin: 0; padding: 0; transition: opacity .15s ease-out; }
+.banlist li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 14px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.banlist .pairs { grid-column: 1; padding-left: 33px; font: 500 12.5px var(--cond); color: var(--mut); letter-spacing: .02em; }
+.banlist .pairs em { font-style: normal; color: var(--ink); }
+.banlist .gain { grid-area: 1 / 2 / span 2; font: 700 18px/1 var(--cond); }
+.banlist .ban { grid-area: 1 / 3 / span 2; font-size: 13px; font-weight: 600; border: 1px solid var(--line2); border-radius: 4px; padding: 5px 12px; }
+.banlist .ban:hover:not(:disabled) { border-color: var(--mut); }
+.banlist .ban:disabled { opacity: .45; cursor: default; }

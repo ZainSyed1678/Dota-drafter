@@ -97,26 +97,7 @@ export function timingStat(rows, key, time) {
   }
 }
 
-/**
- * A hero's usual mid-game items for the Drafter: the most-bought core items whose usual window starts at 10 min or
- * later (so boots and early parts drop out), each with that window and the win rate in it.
- * A part is skipped when a bigger item it goes into is bought at least half as often (Sange next to Sange and Yasha).
- */
-export function popularItems(rows, items, n = 3) {
-  const totals = {}
-  for (const r of rows) if (items.byKey[r.item]?.core) totals[r.item] = (totals[r.item] || 0) + r.games
-  const keys = Object.keys(totals)
-  const isPart = (k) => keys.some((o) => o !== k && items.byKey[o].parts?.includes(k) && totals[o] >= totals[k] / 2)
-  const out = []
-  for (const k of keys.sort((a, b) => totals[b] - totals[a])) {
-    if (out.length >= n || isPart(k)) continue
-    const s = timingStat(rows, k, timingStat(rows, k, 0).usual[1])
-    if (s.window[0] >= 600) out.push({ key: k, ...s })
-  }
-  return out
-}
-
-const pending = new Map() // one request at a time per name, however many cards ask
+const pending = new Map() // one request at a time per name, however many callers ask
 
 /** localStorage for a day, so a review costs OpenDota a handful of calls at most. */
 function cached(name, path, trim) {

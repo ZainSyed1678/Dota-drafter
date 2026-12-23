@@ -1,8 +1,8 @@
 # Dota 2 Drafter
 
-Paste a ranked Dota 2 match and see which picks won or lost the draft. A model trained on 1.8 million ranked All Pick matches estimates your team's win chance after every pick, ranks each of your picks against every hero you could have taken instead, and shows its top alternatives with the counted games behind them. There is also a drafting sandbox with live suggestions, and a research page that reports how the model is tested.
+Paste a ranked Dota 2 match and see which picks won or lost the draft. A model trained on 1.8 million ranked All Pick matches estimates your team's win chance after every pick, ranks each of your picks against every hero you could have taken instead, and shows its top alternatives with the counted games behind them. There is also a drafting sandbox with live suggestions, and a findings page: what 1.8 million drafts show, and how the model is tested.
 
-**Live site: [dota-drafter-rho.vercel.app](https://dota-drafter-rho.vercel.app)** · [Research page](https://dota-drafter-rho.vercel.app/research)
+**Live site: [dota-drafter-rho.vercel.app](https://dota-drafter-rho.vercel.app)** · [Findings](https://dota-drafter-rho.vercel.app/findings)
 
 ![Review of match 9124920727: win chance after each pick, the biggest swing, and the model's top alternatives](docs/img/review.png)
 
@@ -16,15 +16,17 @@ Paste a ranked Dota 2 match and see which picks won or lost the draft. A model t
 
 Turbo and unranked matches are refused: the model only knows ranked All Pick. Other ranked modes are reviewed with a warning.
 
-**Drafter.** Build a draft by typing hero names, the way the in-game grid search works: start typing anywhere and the grid filters. Enter adds the first match to your team, Shift+Enter to the enemy, Alt+Enter bans it. Suggestions update after every change, by position (Pos 1 to 5) and side when you know it.
+**Drafter.** Build a draft by typing hero names, the way the in-game grid search works: start typing anywhere and the grid filters. Enter adds the first match to your team, Shift+Enter to the enemy, Alt+Enter bans it. Suggestions update after every change, by position (Pos 1 to 5) and side when you know it. Switch the panel to **What to ban** for the enemy's best available picks against your team.
 
-**Research.** The data, the model, the release test and the limitations, read live from the model that is serving.
+**Play.** Beat the model: five real drafts per game, each stopped before one team's last pick. You make the pick, then call who won, and see how both compare with the model and the player. The drafts are taken at random from the release-test holdout (`scripts/build_puzzles.py`), so the model's record in the game is an honest one.
+
+**Findings.** What building the model showed: how much a draft decides, which counters and combos hold up across patches, what the patch did to Radiant's edge, and what more data bought. A GitHub Actions workflow (`.github/workflows/weekly_findings.yml`) recalculates them every Monday from all collected matches with `scripts/build_findings.py`; the two training experiments are fixed records in `reports/experiments.json`. Below them, the data, the model, the release test and the limitations are read live from the model that is serving.
 
 Every explanation is a split of numbers, not written advice. Each suggestion's edge divides into four parts (matchups, synergy, hero strength, and the whole-draft model) and comes with the pairings it rests on, such as "vs Spirit Breaker +3.6 points".
 
 ## How the model works
 
-These figures are for model version **v2026.12.07**. The [Research page](https://dota-drafter-rho.vercel.app/research) always shows the version that is live.
+These figures are for model version **v2026.12.07**. The [Findings page](https://dota-drafter-rho.vercel.app/findings) always shows the version that is live.
 
 ### Data
 
@@ -151,7 +153,7 @@ A failed release test publishes nothing, so the live model never gets worse on t
 
 ```
 backend/        FastAPI app: routes, scoring, review logic, model loader; model/ holds the bundled model
-frontend/       React + Vite site: Review, Drafter and Research pages
+frontend/       React + Vite site: Review, Drafter, Play and Findings pages
 ml_pipeline/    training, partial-draft data, metrics and the release test
 scripts/        match collection, holdout collection, training from PostgreSQL
 tests/          pytest suite

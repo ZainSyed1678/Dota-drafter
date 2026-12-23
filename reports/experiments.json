@@ -1,0 +1,32 @@
+{
+  "old_patch_weight": {
+    "date": "2026-12-07",
+    "matches": 3360,
+    "source": "ml_pipeline/gate.py on data/holdout_7.42.csv (3,360 matches), mid-draft log loss minus that of the live model, v2026.12.04",
+    "rows": [
+      { "weight": 0, "label": "Ignored", "diff": -0.00131, "ci": [-0.00262, -0.00004] },
+      { "weight": 0.1, "label": "One tenth", "diff": -0.00192, "ci": [-0.00349, -0.00024], "chosen": true },
+      { "weight": 0.3, "label": "Three tenths", "diff": -0.00038, "ci": [-0.00236, 0.00167] },
+      { "weight": 1, "label": "Same as new", "diff": 0.00195, "ci": [-0.00034, 0.0043] }
+    ]
+  },
+  "learning_curve": {
+    "date": "2026-12-23",
+    "matches": 3360,
+    "source": "scripts/learning_curve.py, mid-draft log loss on data/holdout_7.42.csv; the last row is the live model",
+    "rows": [
+      { "matches": 10000, "log_loss": 0.6902 },
+      { "matches": 30000, "log_loss": 0.6887, "change_ci": [-0.00293, -0.00003] },
+      { "matches": 100000, "log_loss": 0.685, "change_ci": [-0.00535, -0.00214] },
+      { "matches": 300000, "log_loss": 0.6829, "change_ci": [-0.00355, -0.00073] },
+      { "matches": 1000000, "log_loss": 0.6816, "change_ci": [-0.00242, -0.00016] },
+      { "matches": 1786140, "log_loss": 0.681, "change_ci": [-0.00152, 0.00023] }
+    ]
+  },
+  "neural_net": {
+    "date": "2026-11-19",
+    "source": "reports/embedding_results.md: log loss with hero embeddings added, minus without",
+    "diff": -0.00007,
+    "ci": [-0.00027, 0.00014]
+  }
+}

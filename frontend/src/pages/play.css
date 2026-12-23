@@ -1,0 +1,66 @@
+/* Beat the model: one column, the board on top, one decision under it */
+.beat { overflow-x: clip; max-width: 960px; margin: 0 auto; padding: 24px 40px 40px; }
+.beat h1 { font: 700 40px/1.1 var(--cond); outline: none; }
+.pround { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; color: var(--mut); margin-bottom: 6px; }
+.pround b { color: var(--ink); font-weight: 600; }
+.pround span:last-child { margin-left: auto; }
+.ptext { color: var(--ink2); max-width: 68ch; margin-top: 8px; }
+.ptext b { color: var(--ink); font-weight: 600; }
+.pboard { margin: 20px 0; }
+.pboard .rslots .now { outline-color: var(--ink); }
+.pq { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font: 600 13px/1.1 var(--cond); color: var(--mut); }
+.now .pq { color: var(--ink); }
+
+.pfind input { width: 100%; height: 40px; background: var(--raise); border: 1px solid var(--line2); border-radius: 4px; padding: 0 12px; }
+.pfind input::placeholder { color: var(--mut); }
+.pgrid .cells { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+.pgrid .cell { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.cell.chosen { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }
+.plock { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line2); }
+.pmain { background: var(--ink); color: var(--bg); border-radius: 4px; padding: 10px 24px; font-weight: 600; }
+.pmain:hover:not(:disabled) { background: #fff; }
+
+.pteams { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.pteams button { padding: 22px; border: 1px solid var(--line2); border-radius: 4px; font: 700 24px var(--cond); }
+.pteams .r { background: var(--radbg); color: var(--rad); }
+.pteams .d { background: var(--dirbg); color: var(--dir); }
+.pteams .r:hover { border-color: var(--rad); }
+.pteams .d:hover { border-color: var(--dir); }
+
+.pcalls { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.pcalls p { background: var(--band); padding: 14px 18px; }
+.pcalls span { display: block; color: var(--ink2); }
+.pcalls b { font: 700 32px/1.1 var(--cond); }
+.pcalls .no b { color: var(--mut); }
+.psub { font: 700 20px var(--cond); margin-top: 24px; }
+.ptable { width: 100%; border-collapse: collapse; margin: 14px 0 22px; }
+.ptable th, .ptable td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }
+.ptable thead th { font-size: 12px; color: var(--mut); }
+.ptable tbody th { color: var(--ink2); white-space: nowrap; }
+.ptable .n { text-align: right; padding-right: 0; }
+.ptable .n b { display: block; font: 700 20px/1.2 var(--cond); }
+.ptable .n span { font-size: 12px; }
+.ppairs { display: block; font: 500 13px var(--cond); color: var(--mut); padding-left: 33px; }
+.ppairs b { color: var(--ink); font-weight: 500; }
+.pscore { display: flex; gap: 48px; margin: 16px 0 8px; }
+.pscore p { color: var(--ink2); }
+.pscore b { display: block; font: 700 92px/1 var(--cond); color: var(--ink); }
+
+@media (max-width: 900px) {
+  .beat { padding: 16px 16px 32px; }
+  .beat h1 { font-size: 30px; }
+  .pboard { margin: 14px 0; }
+  .pq { font-size: 10px; }
+  .pteams, .pcalls { gap: 10px; }
+  .pteams button { padding: 18px 8px; font-size: 20px; }
+  .pcalls p { padding: 10px 12px; }
+  .pcalls b { font-size: 26px; }
+  .ptable .hero { white-space: normal; line-height: 1.1; gap: 7px; }
+  .ppairs { padding-left: 31px; }
+}
+@media (max-width: 560px) {
+  .pboard { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ptable { font-size: 13px; }
+  .ptable th, .ptable td { padding-right: 8px; }
+  .ptable tbody th { white-space: normal; }
+}

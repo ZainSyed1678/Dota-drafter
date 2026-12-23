@@ -164,7 +164,7 @@ button:active:not(:disabled) { translate: 0 1px; }
 @keyframes from-left { from { transform: translateX(-36px); } }
 
 @media (max-width: 900px) {
-  .top { gap: 18px; padding: 0 16px; flex-wrap: wrap; }
+  .top { gap: 18px; padding: 10px 16px 0; flex-wrap: wrap; }
   .nav { gap: 16px; }
   .top-slot { margin-left: 0; width: 100%; padding-bottom: 10px; }
   .foot { padding: 8px 16px; flex-direction: column; gap: 2px; }

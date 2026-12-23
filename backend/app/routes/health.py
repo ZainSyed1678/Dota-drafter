@@ -44,7 +44,7 @@ def model_status():
 
 @router.get("/model/report")
 def model_report():
-    """What the Research page shows: data, learned weights, validation and the release test."""
+    """What the Findings page shows below the findings: data, learned weights, validation and the release test."""
     m = store.metadata
     gate = None
     path = m.get("model_path")

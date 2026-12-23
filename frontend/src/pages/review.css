@@ -11,6 +11,8 @@
 .ftabs button { font: 600 17px var(--cond); color: var(--mut); padding: 0 0 8px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .ftabs button:hover { color: var(--ink); }
 .ftabs button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--acc); }
+.toplay { margin-top: 22px; color: var(--ink2); max-width: 52ch; }
+.toplay a { font-weight: 600; color: var(--ink); }
 .fnote { margin-top: 12px; color: var(--ink2); }
 .fnote a { font-weight: 600; }
 

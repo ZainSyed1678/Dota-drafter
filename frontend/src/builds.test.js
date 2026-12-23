@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { gameClock, minutes, playerBuild, popularItems, teamVision, timingStat, trimItems, vision } from './builds.js'
+import { gameClock, minutes, playerBuild, teamVision, timingStat, trimItems, vision } from './builds.js'
 
 const ITEMS = trimItems({
   blink: { id: 1, dname: 'Blink Dagger', cost: 2250, qual: 'component', created: false },
@@ -94,33 +94,4 @@ test('clocks', () => {
   assert.equal(gameClock(1330), '22:10')
   assert.equal(minutes([1200, 1500]), '20–25 min')
   assert.equal(minutes([0, 450]), '0–7.5 min')
-})
-
-test('popular items: most bought mid-game core items, with their usual window and its win rate', () => {
-  const items = trimItems({
-    phase_boots: { id: 50, dname: 'Phase Boots', cost: 1500, qual: 'common', created: true },
-    blink: { id: 1, dname: 'Blink Dagger', cost: 2250, qual: 'component', created: false },
-    sange: { id: 162, dname: 'Sange', cost: 2050, qual: 'common', created: true },
-    yasha: { id: 170, dname: 'Yasha', cost: 2050, qual: 'common', created: true },
-    sange_and_yasha: { id: 154, dname: 'Sange and Yasha', cost: 4100, qual: 'artifact', created: true, components: ['sange', 'yasha'] },
-    black_king_bar: { id: 116, dname: 'Black King Bar', cost: 4050, qual: 'epic', created: true },
-    ogre_axe: { id: 21, dname: 'Ogre Axe', cost: 1000, qual: 'component', created: false },
-  })
-  const rows = [
-    { item: 'phase_boots', time: 450, games: 900, wins: 450 }, // early: left out
-    { item: 'ogre_axe', time: 900, games: 800, wins: 400 }, // not core
-    { item: 'sange', time: 900, games: 500, wins: 250 }, // part of S&Y, which is bought often enough
-    { item: 'sange_and_yasha', time: 1200, games: 300, wins: 180 },
-    { item: 'blink', time: 1200, games: 150, wins: 90 },
-    { item: 'blink', time: 1500, games: 150, wins: 60 },
-    { item: 'black_king_bar', time: 1500, games: 200, wins: 110 },
-    { item: 'yasha', time: 1500, games: 20, wins: 10 },
-  ]
-  const top = popularItems(rows, items)
-  assert.deepEqual(top.map((t) => t.key), ['sange_and_yasha', 'blink', 'black_king_bar'])
-  assert.deepEqual(top[0].window, [900, 1200])
-  assert.equal(top[0].rate, 0.6)
-  assert.deepEqual(top[1].window, [900, 1200]) // half of Blink's 300 games are in by 20 min
-  assert.equal(top[1].rate, 0.6)
-  assert.deepEqual(popularItems([], items), [])
 })
