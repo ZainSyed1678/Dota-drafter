@@ -61,7 +61,7 @@ export default function App() {
       <div className="app">
         <header className="top">
           <Link to="/" className="mark">
-            <img src="/favicon.png" alt="" width="24" height="24" />
+            <img src="/favicon.svg" alt="" width="32" height="32" />
             Dota 2 Drafter
           </Link>
           <nav className="nav" aria-label="Main" ref={nav}>

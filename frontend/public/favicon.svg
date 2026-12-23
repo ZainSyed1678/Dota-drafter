@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Rubick's Staff of Perplex, drawn upright around 0,0 and leaned 45 degrees -->
+  <g transform="translate(32 32) rotate(45)">
+    <!-- shaft -->
+    <path fill="#35d584" d="M-3.4 14H0V43L-2.6 39Z"/>
+    <path fill="#17985a" d="M3.4 14H0V43L2.6 39Z"/>
+    <!-- collar -->
+    <path fill="#b9aef0" d="M0 11L-3.4 13.5L-10 9L-6 17L-6 21L0 18Z"/>
+    <path fill="#7c6bc4" d="M0 11L3.4 13.5L10 9L6 17L6 21L0 18Z"/>
+    <!-- feathered head, opening into a crescent -->
+    <path fill="#b9aef0" d="M0 13L-3.4 12V8Q-10 8 -16 2L-11.5 1.5Q-18 -1 -22 -8L-16.5 -7Q-22 -11 -24.5 -19L-18.5 -16Q-18.5 -25 -11 -32Q-14 -12 0 -8Z"/>
+    <path fill="#7c6bc4" d="M0 13L3.4 12V8Q10 8 16 2L11.5 1.5Q18 -1 22 -8L16.5 -7Q22 -11 24.5 -19L18.5 -16Q18.5 -25 11 -32Q14 -12 0 -8Z"/>
+    <!-- floating shards -->
+    <path fill="#35d584" d="M-3.5 -23H3.5V-13H-3.5Z" transform="rotate(-14 0 -18)"/>
+    <path fill="#35d584" d="M-7.5 -33H-1.5V-26.5H-7.5Z" transform="rotate(-24 -4.5 -30)"/>
+    <path fill="#8ff5bf" d="M1 -37H7V-26H1Z" transform="rotate(14 4 -31)"/>
+  </g>
+</svg>
