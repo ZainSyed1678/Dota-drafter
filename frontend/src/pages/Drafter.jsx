@@ -4,6 +4,7 @@ import { suggest } from '../api.js'
 import { FEATURED } from '../featured.js'
 import { land, useMarker, useReorder } from '../motion.js'
 import Runner, { FactorKey } from '../components/Runner.jsx'
+import UsualItems from '../components/UsualItems.jsx'
 import './drafter.css'
 
 const CDN = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/icons'
@@ -242,7 +243,7 @@ export default function Drafter({ setSlot }) {
             {cands.map((s, i) => (
               <Runner key={s.id} big={i === 0} rank={i + 1} hero={byId[s.id]} winProb={s.win_probability ?? 0.5 + s.score}
                 sub={s.breakdown ? `${signed(s.breakdown.gain)} vs average pick` : ''} breakdown={s.breakdown} heroes={byId}
-                games={s.sample_size} confidence={s.confidence} />
+                games={s.sample_size} confidence={s.confidence} extra={<UsualItems hero={s.id} />} />
             ))}
           </div>
           {cands.length > 0 && <div className="keyrow"><FactorKey /></div>}

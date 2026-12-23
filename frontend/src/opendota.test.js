@@ -16,6 +16,12 @@ test('profile links and account IDs', () => {
   assert.deepEqual(parseInput('86745912'), { kind: 'player', id: '86745912' })
 })
 
+test('Steam profile links and 64-bit Steam IDs become OpenDota account IDs', () => {
+  assert.deepEqual(parseInput('https://steamcommunity.com/profiles/76561198047011640/'), { kind: 'player', id: '86745912' })
+  assert.deepEqual(parseInput('76561198047011640'), { kind: 'player', id: '86745912' })
+  assert.deepEqual(parseInput('https://www.dotabuff.com/players/86745912'), { kind: 'player', id: '86745912' })
+})
+
 test('anything else is refused', () => {
   assert.equal(parseInput(''), null)
   assert.equal(parseInput('pudge'), null)

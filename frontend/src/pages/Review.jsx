@@ -9,6 +9,7 @@ import Replay from '../components/Replay.jsx'
 import Stage from '../components/Stage.jsx'
 import Count from '../components/Count.jsx'
 import Loading from '../components/Loading.jsx'
+import Builds from '../components/Builds.jsx'
 import { useMarker } from '../motion.js'
 import { FEATURED } from '../featured.js'
 import './review.css'
@@ -97,6 +98,7 @@ function PlayerMatches({ account }) {
         <tbody>
           {state.list.map((m) => {
             const side = m.radiant ? 'radiant' : 'dire'
+            const href = `/?match=${m.id}&side=${side}&me=${account}`
             const ok = m.ranked && m.mode !== 'Turbo'
             return (
               <tr key={m.id}>
@@ -106,7 +108,7 @@ function PlayerMatches({ account }) {
                 <td className="n">{clock(m.duration)}</td>
                 <td className="n mut">{new Date(m.start * 1000).toLocaleDateString()}</td>
                 <td className="n">{ok
-                  ? <a href={`/?match=${m.id}&side=${side}`} onClick={(e) => { e.preventDefault(); navigate(`/?match=${m.id}&side=${side}`) }}>Review</a>
+                  ? <a href={href} onClick={(e) => { e.preventDefault(); navigate(href) }}>Review</a>
                   : <span className="mut">Not reviewable</span>}</td>
               </tr>
             )
@@ -146,12 +148,13 @@ function Alternatives({ step, heroes }) {
 /** "3 of 120", or a plain label when the hero is too new to rank. */
 const rankText = (s) => (s.rank ? `${s.rank} of ${s.pool_size}` : 'not ranked')
 
-function Result({ match, side, data }) {
+function Result({ match, side, data, me }) {
   const { byId } = useHeroes()
   const steps = data.steps
   const key = keyPick(steps).order
   const [sel, setSel] = useState(key)
   const [replaying, setReplaying] = useState(false)
+  const [buildFocus, setBuildFocus] = useState(null) // { hero }: the pick table's Build links scroll there
   const top = useRef(null)
   const selected = steps[sel]
   const other = side === 'radiant' ? 'dire' : 'radiant'
@@ -161,7 +164,7 @@ function Result({ match, side, data }) {
     setReplaying(false)
     top.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }
-  const sideLink = (s) => `/?match=${match.id}&side=${s}`
+  const sideLink = (s) => `/?match=${match.id}&side=${s}${me ? `&me=${me}` : ''}`
 
   return (
     <div className="review">
@@ -208,7 +211,7 @@ function Result({ match, side, data }) {
           <h3>Every pick, in draft order</h3>
           <div className="scroll">
             <table className="picks">
-              <thead><tr><th>Pick</th><th>Hero</th><th>Team</th><th className="n">Win chance</th><th className="n">Change</th><th className="n">Model rank</th></tr></thead>
+              <thead><tr><th>Pick</th><th>Hero</th><th>Team</th><th className="n">Win chance</th><th className="n">Change</th><th className="n">Model rank</th><th><span className="sr">Build</span></th></tr></thead>
               <tbody>
                 {steps.map((s) => {
                   const isSel = s.order === sel
@@ -225,6 +228,7 @@ function Result({ match, side, data }) {
                         <i style={s.swing >= 0 ? { left: '50%', width: w, background: 'var(--rad)', transformOrigin: '0 0' } : { right: '50%', width: w, background: 'var(--dir)', transformOrigin: '100% 0' }} />
                       </span>{signed(s.swing)}</span></td>
                       <td className={`n${s.ours ? '' : ' mut'}`}>{s.ours ? rankText(s) : 'their pick'}</td>
+                      <td className="code"><button className="bl" onClick={() => setBuildFocus({ hero: s.hero })} aria-label={`${byId[s.hero]?.name}'s build`}>Build</button></td>
                     </tr>
                   )
                 })}
@@ -260,11 +264,12 @@ function Result({ match, side, data }) {
           </section>
         </div>
       </div>
+      <Builds match={match} side={side} heroes={byId} me={me} focus={buildFocus} />
     </div>
   )
 }
 
-function MatchReview({ id, side: wantSide }) {
+function MatchReview({ id, side: wantSide, me }) {
   const [state, setState] = useState({ loading: 'Loading the match from OpenDota…' })
   useEffect(() => {
     let live = true
@@ -279,7 +284,7 @@ function MatchReview({ id, side: wantSide }) {
   }, [id, wantSide])
   if (state.error) return <div className="pad"><p className="msg err">{state.error}</p></div>
   if (state.loading) return <Loading>{state.loading}</Loading>
-  return <Result key={`${id}-${state.side}`} {...state} />
+  return <Result key={`${id}-${state.side}`} {...state} me={me} />
 }
 
 export default function Review({ setSlot, search }) {
@@ -289,7 +294,7 @@ export default function Review({ setSlot, search }) {
     setSlot(match || player ? <MatchForm key={match || player} initial={match || ''} /> : null)
     return () => setSlot(null)
   }, [setSlot, match, player])
-  if (match) return <MatchReview key={`${match}-${q.get('side')}`} id={match} side={q.get('side')} />
+  if (match) return <MatchReview key={`${match}-${q.get('side')}`} id={match} side={q.get('side')} me={q.get('me')} />
   if (player) return <PlayerMatches key={player} account={player} />
   return <Intro />
 }

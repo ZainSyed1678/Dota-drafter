@@ -48,9 +48,10 @@ function Form({ breakdown, heroes, games }) {
 
 /**
  * One ranked candidate: win chance, its edge over a reference, factor bar, evidence, summary.
- * `sub` is the small line under the win chance; `children` go after the name. `big` shows it large, with the hero's art.
+ * `sub` is the small line under the win chance; `children` go after the name; `extra` goes last, full width.
+ * `big` shows it large, with the hero's art.
  */
-export default function Runner({ rank, hero, winProb, sub, breakdown, heroes, games, confidence, big, children }) {
+export default function Runner({ rank, hero, winProb, sub, breakdown, heroes, games, confidence, big, extra, children }) {
   return (
     <div className={`run${rank === 1 ? ' first' : ''}${big ? ' big' : ''}`} data-id={hero?.id}>
       {big && <Backdrop hero={hero} team="r" />}
@@ -62,6 +63,7 @@ export default function Runner({ rank, hero, winProb, sub, breakdown, heroes, ga
       {breakdown && <Form breakdown={breakdown} heroes={heroes} games={games} />}
       {breakdown && <span className="spot">{breakdown.summary}</span>}
       {confidence && <span className={`conf ${confidence}`}>{confidence[0].toUpperCase() + confidence.slice(1)} confidence</span>}
+      {extra}
     </div>
   )
 }

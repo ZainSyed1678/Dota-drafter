@@ -12,13 +12,19 @@ async function get(path) {
   return res.json()
 }
 
-/** What the user typed: a match ID, a match link, or a profile link / account ID. */
+const STEAM64 = 76561197960265728n // Steam's 64-bit IDs are the 32-bit account ID plus this
+
+/** A Steam profile's 64-bit ID as the 32-bit account ID OpenDota uses; anything shorter is returned as is. */
+const accountId = (id) => (id.length === 17 && BigInt(id) > STEAM64 ? String(BigInt(id) - STEAM64) : id)
+
+/** What the user typed: a match ID, a match link, or a profile link / account ID / Steam ID. */
 export function parseInput(text) {
   const t = text.trim()
   let m = t.match(/(?:matches|match)\/(\d+)/i)
   if (m) return { kind: 'match', id: m[1] }
   m = t.match(/(?:players|player|profiles?)\/(\d+)/i)
-  if (m) return { kind: 'player', id: m[1] }
+  if (m) return { kind: 'player', id: accountId(m[1]) }
+  if (/^7656\d{13}$/.test(t)) return { kind: 'player', id: accountId(t) }
   if (/^\d{9,12}$/.test(t) && Number(t) > 4e9) return { kind: 'match', id: t }
   if (/^\d{1,10}$/.test(t)) return { kind: 'player', id: t }
   return null
@@ -56,12 +62,14 @@ export async function getMatch(id) {
     notice: m.game_mode === 22 ? null : `${MODES[m.game_mode] || 'This mode'} differs from ranked All Pick, which the model is trained on. Read the numbers with care.`,
     patch: m.patch,
     players: (m.players || []).map((p) => ({ account: p.account_id, hero: p.hero_id, radiant: p.player_slot < 128 })),
+    parsed: Boolean(m.version), // purchase times and ward logs exist only once OpenDota has parsed the replay
+    detail: m.version ? m.players : null,
   }
 }
 
 export async function getRecentMatches(account) {
   const list = await get(`/players/${account}/recentMatches`)
-  if (!list.length) throw new Error('No recent public matches for this profile. Its match data may be private.')
+  if (!list.length) throw new Error('No recent public matches for this profile. If it is yours, turn on Expose Public Match Data in Dota 2 (Settings, Options, Social), play a match, then try again.')
   return list.map((r) => ({
     id: String(r.match_id), hero: r.hero_id, radiant: r.player_slot < 128,
     won: r.radiant_win === (r.player_slot < 128), mode: MODES[r.game_mode] || 'Other mode',
