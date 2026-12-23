@@ -42,7 +42,8 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
-          npm --prefix frontend ci
+          # not `npm ci`: the lock file is made on Windows and lacks some Linux-only packages
+          npm --prefix frontend install --no-save
 
       - name: Fetch the live model
         env:
@@ -79,6 +80,6 @@ jobs:
           git add "$FILE"
           # [skip render]: only the website changed, so the API need not restart
           git commit -m "chore(findings): weekly numbers $(date -u +%Y-%m-%d) [skip render]"
-          git pull --rebase origin main
+          git pull --rebase --autostash origin main
           git push origin HEAD:main
           echo "Published new numbers." >> "$GITHUB_STEP_SUMMARY"
