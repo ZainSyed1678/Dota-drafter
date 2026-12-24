@@ -8,11 +8,13 @@ Paste a ranked Dota 2 match and see which picks won or lost the draft. A model t
 
 ## What it does
 
-**Review** (the home page). Enter a match ID, a match link, or a profile link from OpenDota, Dotabuff or Stratz. The browser fetches the draft from OpenDota and the API scores it:
+**Review** (the home page). Enter a match ID, a match link, or a profile link from Steam, OpenDota, Dotabuff or Stratz. The browser fetches the draft from OpenDota and the API scores it:
 
 - win chance after each of the ten picks, as a table and a step chart, with the biggest swing marked;
 - for each of your picks, its rank among all heroes still available at that moment (for example "3 of 119");
-- the model's top three choices at that pick, each with how much win chance it would have added and why.
+- the model's top three choices at that pick, each with how much win chance it would have added and why;
+- a replay of the draft, pick by pick;
+- every player's item timings, with how often the hero wins when the item comes at that time, and both teams' vision.
 
 Turbo and unranked matches are refused: the model only knows ranked All Pick. Other ranked modes are reviewed with a warning.
 
@@ -106,7 +108,7 @@ Tests:
 
 ```bash
 python -m pytest          # backend and pipeline
-cd frontend && npm test   # input parsing
+cd frontend && npm test   # match input, builds, the game and the Findings page
 ```
 
 ## API
@@ -155,10 +157,13 @@ A failed release test publishes nothing, so the live model never gets worse on t
 backend/        FastAPI app: routes, scoring, review logic, model loader; model/ holds the bundled model
 frontend/       React + Vite site: Review, Drafter, Play and Findings pages
 ml_pipeline/    training, partial-draft data, metrics and the release test
-scripts/        match collection, holdout collection, training from PostgreSQL
+scripts/        match collection, training from PostgreSQL, the Findings numbers and the game's drafts
 tests/          pytest suite
-bot/            Telegram bot
+bot/            older standalone Telegram bot; the live one runs inside the API (backend/bot_service.py)
+docs/           the method in detail
 ```
+
+More detail: [technical documentation](DOCUMENTATION.md), [method](docs/METHOD.md), [changelog](CHANGELOG.md).
 
 ## License and Valve notice
 

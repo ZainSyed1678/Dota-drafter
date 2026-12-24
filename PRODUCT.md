@@ -8,7 +8,7 @@ web
 
 ## Users
 
-- **Primary: people judging the project as a portfolio piece** (recruiters, engineers, ML reviewers). They arrive without a Dota account or match ID, spend a few minutes, and want to see a working product, then the method behind it. Most of their judgment forms on the Research page and in the first review they open.
+- **Primary: people judging the project as a portfolio piece** (recruiters, engineers, ML reviewers). They arrive without a Dota account or match ID, spend a few minutes, and want to see a working product, then the method behind it. Most of their judgment forms on the Findings page and in the first review they open.
 - **Secondary: ranked Dota 2 players** reviewing their own drafts after a game, or testing pick ideas in the Drafter sandbox. They know the game's vocabulary (pos 1–5, counters, lanes, attributes) and the in-game hero picker.
 
 ## Product Purpose
@@ -23,15 +23,16 @@ A Dota 2 draft analysis tool. It estimates a team's win chance at every point in
 
 ## Operating Context
 
-- **Draft review (home):** paste a match ID or a Steam / OpenDota / Dotabuff profile link (remembered in the browser, no login); the browser fetches the match from OpenDota. Ranked games only (lobby type 7); other ranked modes or older patches get a "trained on Ranked All Pick 7.42" notice; unranked and other modes are refused with a reason. Shareable `/review/<match_id>` links.
-- **Drafter (sandbox):** enter enemies, allies and bans; suggestions update live; optional Radiant/Dire side.
-- **Research:** data, model, gate results, calibration, limitations; numbers loaded from the live model's report.
-- **Example reviews** must work with one click for visitors without a match ID (open decision: which matches, and whether they are bundled or fetched).
+- **Draft review (home):** paste a match ID or a Steam / OpenDota / Dotabuff profile link (remembered in the browser, no login); the browser fetches the match from OpenDota. Ranked games only (lobby type 7); other ranked modes or older patches get a "trained on Ranked All Pick 7.42" notice; unranked and other modes are refused with a reason. Shareable `/?match=<match_id>` links. Item timings and vision from the parsed replay.
+- **Drafter (sandbox):** enter enemies, allies and bans; suggestions update live; optional Radiant/Dire side; the panel switches to What to ban.
+- **Play:** Beat the model, five real drafts per game from the release-test holdout.
+- **Findings:** what the matches show, recalculated weekly; below it data, model, gate results, calibration and limitations from the live model's report.
+- **Example replays** on the home page are bundled, so visitors without a match ID see one at once.
 - The free Render API sleeps after inactivity (~45 s cold start).
 
 ## Capabilities and Constraints
 
-- Backend: FastAPI on Render free tier. `POST /review` (win chance after each pick, top-3 alternatives with factor breakdown and pair evidence), `POST /suggest` (live candidates with win probability, interval, confidence, breakdown), `GET /heroes`, `GET /health`, `GET /model/status`.
+- Backend: FastAPI on Render free tier. `POST /review` (win chance after each pick, top-3 alternatives with factor breakdown and pair evidence), `POST /suggest` (live candidates with win probability, interval, confidence, breakdown), `GET /heroes`, `GET /health`, `GET /model/report`.
 - Model: LightGBM on partial drafts plus a logistic combiner over matchup / synergy / hero-winrate tables and side; trained on all matches with patch 7.41 weighted 0.1; current patch 7.42.
 - Frontend: React 19 + Vite, rewritten from scratch; hosted on Vercel Hobby. Free tiers only.
 - Terminology: "win chance", "pos 1–5", "counters", "synergy", "draft", "ranked All Pick". Breakdown factors: matchups, synergy, hero strength, whole-draft model.
@@ -48,7 +49,7 @@ A Dota 2 draft analysis tool. It estimates a team's win chance at every point in
 ## Evidence on Hand
 
 - Gate report: `backend/model/v2026.12.07/gate.json` (3,360 clean ranked All Pick matches; mid-draft log loss 0.6810 vs 0.6829, CI [−0.0035, −0.0002], ECE 0.021; per-reveal table) and `metadata.json` (training counts, validation metrics).
-- Patch-weight comparison (0 / 0.1 / 0.3 / 1.0) recorded in the step-6 results; 1.81M matches, 7.41/7.42 relabel at match 9095964789.
+- Patch-weight comparison (0 / 0.1 / 0.3 / 1.0) recorded in `reports/experiments.json`; 1.81M matches, 7.41/7.42 relabel at match 9095964789.
 - No user testimonials, usage numbers or press exist; never fabricate them.
 
 ## Product Principles

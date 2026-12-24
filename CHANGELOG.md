@@ -156,8 +156,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Methodology documentation: `docs/METHOD.md` formalizing zero-leakage temporal splitting, empirical-Bayes Beta-prior shrinkage, exponential recency weighting, and the stacking logistic combiner.
 - Open-source MIT License: `LICENSE`.
 
+## Data and retraining - 2026-10-21 to 2026-12-04
 
+### Added
+- Collection into PostgreSQL and automatic retraining, first daily, then every three days.
+- Telegram bot commands for data and model status.
+- Suggestions per position, 95% intervals with confidence labels, and evaluation tools (walk-forward backtest, bootstrap intervals, ablation).
 
+## Renovation - 2026-12-07
 
+### Added
+- One model for every stage of a draft, trained on partial drafts from 1.8 million matches.
+- The release test: a new model ships only if it clearly beats the live one.
+- Models published as GitHub releases, and `POST /review` and `GET /model/report`.
+- A new React site with Review, Drafter and Research pages.
 
+### Changed
+- The collector keeps only ranked All Pick matches and labels each with the patch it was played on.
+- Matches from older patches count one tenth.
 
+### Removed
+- Old model versions, duplicate code and the PyTorch model.
+
+## Draft replay and new look - 2026-12-13
+
+### Added
+- Draft replays on the home page and on every review.
+- Support for the hero Bex & Bogg; heroes with little data are no longer suggested.
+- Black and red theme and a link preview picture.
+
+### Fixed
+- Matches where both teams picked the same hero at once are read correctly.
+
+## Findings, Play and bans - 2026-12-23
+
+### Added
+- Findings page in place of Research, with a workflow that recalculates it every Monday.
+- Play: Beat the model, five real drafts per game.
+- What to ban on the Drafter.
+- Item timings and vision on reviews; Steam profile links are accepted.
+- New logo.
+
+### Changed
+- A retraining run that keeps the live model now counts as a success.
+
+## Documentation - 2026-12-24
+
+### Changed
+- Rewrote `DOCUMENTATION.md` and `docs/METHOD.md` for the current system, and replaced the README screenshot.
+
+### Fixed
+- `make train` uses the training script's current options.

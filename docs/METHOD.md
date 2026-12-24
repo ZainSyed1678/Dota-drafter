@@ -1,92 +1,86 @@
-# Dota-Drafter: Methodology & Mathematical Formulations
+# Method
 
-This document formalizes the statistical and machine learning methods implemented in Dota-Drafter to provide leakage-free, calibrated counter-pick suggestions.
+How the model turns a partial draft into a win chance, and how a new model is tested. The numbers are for model **v2026.12.07**; the [Findings page](https://dota-drafter-rho.vercel.app/findings) shows whichever version is live.
 
----
+The code: [`backend/app/draft_features.py`](../backend/app/draft_features.py) (features, shared by training and the API), [`ml_pipeline/train.py`](../ml_pipeline/train.py) (training) and [`ml_pipeline/gate.py`](../ml_pipeline/gate.py) (the release test).
 
-## 1. Zero-Leakage Temporal Evaluation
+## 1. Data and splits
 
-Traditional random $k$-fold cross-validation introduces severe forward lookahead leakage in esports drafts: hero matchups and win rates shift across balance patches and metagame evolutions.
+Matches are sorted by match ID, which follows the order they were played. Anything that is not five against five different heroes is dropped.
 
-We partition $N$ chronological matches strictly by `match_id` ascending:
-- **Train ($D_{\text{train}}$)**: Oldest 70% of matches.
-- **Validation ($D_{\text{val}}$)**: Middle 15% of matches (used exclusively for tuning shrinkage $k$, early stopping, and fitting stacking combiner weights).
-- **Test ($D_{\text{test}}$)**: Newest 15% of matches (held out; touched only for final benchmark reporting).
+| Part | What it is | Used for |
+| :--- | :--- | :--- |
+| Holdout | The newest clean matches on the current patch: 1,000 to 5,000 of them, at most a fifth of the clean ones | The release test only |
+| Validation | The newest 10% of the remaining current-patch matches | Early stopping and fitting the combiner |
+| Training | Everything older than validation | Hero win rates, pair tables and LightGBM |
 
-All feature baselines—hero global win rates, matchup matrices, and synergy pairs—are computed **strictly on $D_{\text{train}}$**. No statistic from $D_{\text{val}}$ or $D_{\text{test}}$ ever informs the model features.
+"Clean" means ranked All Pick lasting at least 15 minutes. Every table and feature is computed from the training part alone, so no later match affects what the model is tested on.
 
----
+v2026.12.07 was tested on a separately collected holdout of 3,360 clean matches.
 
-## 2. Patch-Aware Exponential Recency Weighting
+## 2. Weighting old patches
 
-Matches played on older balance patches or earlier in a patch lifecycle receive exponentially decaying weights relative to the current patch anchor:
+A match on the current patch counts as 1. A match from an older patch counts as 0.1, both in the tables and in LightGBM. Weights of 0.3 and 1.0 failed the release test (see [`reports/experiments.json`](../reports/experiments.json)).
 
-$$w_i = \exp(-\lambda \cdot \Delta t_i)$$
+## 3. Win-rate tables
 
-where:
-- $\Delta t_i \ge 0$ is the normalized temporal distance in days or patch version steps.
-- $\lambda \ge 0$ is the decay parameter ($\lambda = 0.20$ by default).
+With $W$ and $N$ the weighted wins and games, each hero's win rate is pulled toward 50% by 50 games:
 
-For any hero pairing $(A, B)$, the weighted game count $N_{AB}$ and weighted win count $W_{AB}$ are:
+$$\bar P_A = \frac{W_A + 25}{N_A + 50}$$
 
-$$N_{AB} = \sum_{i \in \text{matches}(A, B)} w_i, \quad W_{AB} = \sum_{i \in \text{matches}(A \text{ wins vs } B)} w_i$$
+Pair tables are smoothed by an amount that shrinks as a pair gets more games. With $\tilde N$ the median number of games per pair:
 
----
+$$k_{AB} = \max\left(2,\ 15\sqrt{\frac{\tilde N}{N_{AB} + \tilde N}}\right)$$
 
-## 3. Empirical-Bayes (Beta-Prior) Shrinkage
+$$\hat P(A \text{ vs } B) = \frac{W_{AB} + k_{AB}\,\bar P_A}{N_{AB} + k_{AB}} \qquad \hat P(A \text{ with } C) = \frac{W_{AC} + 0.5\,k_{AC}}{N_{AC} + k_{AC}}$$
 
-Raw win rates $\frac{W_{AB}}{N_{AB}}$ suffer high variance when sample sizes are small (e.g., niche hero matchups with few observed games). We shrink observed win rates toward a robust prior:
+A matchup with few games falls back to hero A's own win rate, and a same-team pair falls back to 50%.
 
-$$\hat{P}(A \text{ beats } B) = \frac{W_{AB} + k \cdot \bar{P}_A}{N_{AB} + k}$$
+## 4. Partial drafts
 
-where:
-- $\bar{P}_A$ is hero $A$'s global baseline win rate on $D_{\text{train}}$.
-- $k > 0$ is the pseudo-count prior strength ($k = 20.0$ for matchups, $k = 15.0$ for synergies, tuned on validation loss).
+Suggestions are needed while a draft is still open, so the model trains on unfinished drafts. Each training match becomes one state: 0 to 10 heroes are revealed at random, most often 4 to 7, and the scored team is Radiant or Dire at random.
 
-### Properties:
-- As $N_{AB} \to \infty$, $\hat{P}(A \text{ beats } B) \to \frac{W_{AB}}{N_{AB}}$ (observed empirical rate dominates).
-- As $N_{AB} \to 0$, $\hat{P}(A \text{ beats } B) \to \bar{P}_A$ (regresses safely to baseline, avoiding extreme outliers).
+LightGBM sees one value per hero (+1 on the scored team, −1 on the other, 0 not revealed) and seven values describing the draft: how many heroes each team has, the difference, the total, both teams' average win rate and the difference between them.
 
-Synergy pairs $(A, C)$ are shrunk identically toward the baseline pair prior:
+## 5. The combiner
 
-$$\hat{P}(A \text{ with } C) = \frac{W_{AC} + k_s \cdot \frac{\bar{P}_A + \bar{P}_C}{2}}{N_{AC} + k_s}$$
+A logistic regression, fitted on validation, joins the counted tables with the LightGBM output:
 
----
+$$P(\text{win}) = \sigma\left(w_0 + w_M M + w_S S + w_W W + w_P\,\tfrac{n}{10} + w_D D + w_T\,\text{logit}(P_{\text{LGBM}})\right)$$
 
-## 4. Normalization and Centering
+| Term | Meaning | Weight |
+| :--- | :--- | ---: |
+| $M$ | Matchups: average of $\hat P(A \text{ vs } B) - \bar P_A$ over all enemy pairs, minus the same from the enemy's side | +2.763 |
+| $S$ | Synergy: $\hat P(A \text{ with } C) - 0.5$ over same-team pairs, ours minus theirs, averaged | +2.035 |
+| $\text{logit}(P_{\text{LGBM}})$ | The whole-draft model | +0.761 |
+| $W$ | Hero strength: difference in average win rate | +0.246 |
+| $D$ | Side: +1 Radiant, −1 Dire, 0 unknown | +0.033 |
+| $n/10$ | Draft progress | −0.060 |
+| $w_0$ | Intercept | +0.016 |
 
-To isolate the specific tactical advantage of a counter-pick from the hero's general strength in the metagame, matchup terms are centered relative to the hero's average matchup expectation:
+The sum inside $\sigma$ is linear, so a prediction splits exactly into matchups, synergy, hero strength and the whole-draft model. Those are the four parts shown on the site.
 
-$$\Delta M(A, B) = \hat{P}(A \text{ beats } B) - \bar{M}_A$$
+## 6. Confidence
 
-where $\bar{M}_A = \frac{1}{|E|} \sum_{e \in E} \hat{P}(A \text{ beats } e)$ is hero $A$'s mean matchup performance across all enemies.
+The label comes from the width of a 95% interval, not from a fixed number of games. The interval is a Beta posterior with 15 games' worth of prior, based on the fewest games among the pick's pairs with the revealed heroes (or the hero's own games when nothing is revealed).
 
-Similarly, synergy terms are centered around 0.50:
+| Label | Interval width |
+| :--- | :--- |
+| High | up to 8 points |
+| Medium | up to 15 points |
+| Low | wider |
 
-$$\Delta S(A, C) = \hat{P}(A \text{ with } C) - 0.50$$
+A hero with fewer than 1,000 weighted training games is not suggested at all.
 
----
+## 7. The release test
 
-## 5. Learned Stacking Combiner
+The new model and the live one predict every holdout match with 1 to 10 heroes revealed, using the same cuts. The new model ships only if, with 5 to 8 heroes revealed:
 
-Rather than relying on hand-tuned heuristic coefficients, the final draft score is computed by stacking multiple feature signals into a Logistic Regression combiner fitted on $D_{\text{val}}$:
+- its log loss is lower, and the whole 95% interval of the difference is below zero (paired bootstrap, 2,000 resamples of matches, since cuts of one match are correlated);
+- its calibration error (ECE) is at most 0.03.
 
-$$z = w_0 + w_M \cdot \overline{\Delta M} + w_S \cdot \overline{\Delta S} + w_W \cdot (\bar{P}_{\text{allies}} - \bar{P}_{\text{enemies}}) + w_{\text{model}} \cdot \text{logit}(P_{\text{LGBM}})$$
+v2026.12.07 passed with a log loss of 0.6810 against 0.6829 (difference −0.0019, interval −0.0035 to −0.0002) and an ECE of 0.021.
 
-$$P(\text{Win} \mid \text{Draft}) = \sigma(z) = \frac{1}{1 + \exp(-z)}$$
+## 8. What accuracy to expect
 
-### Fitted Weights (Validation Set):
-- $w_M = 1.5644$ (Matchup counter effect)
-- $w_S = 1.5201$ (Team synergy effect)
-- $w_W = 0.9665$ (Baseline win rate advantage)
-- $w_{\text{model}} = 2.1890$ (Nonlinear LightGBM interaction model)
-- $w_0 = 0.1045$ (Radiant side map advantage intercept)
-
----
-
-## 6. Confidence Scoring
-
-Each counter suggestion assigns a confidence tier based on the effective sample size $N_{AB}$:
-- **High Confidence**: $N_{AB} \ge 100$ games.
-- **Medium Confidence**: $30 \le N_{AB} < 100$ games.
-- **Low Confidence**: $N_{AB} < 30$ games (flagged in UI; heavily regressed toward prior).
+On 100,000 ranked matches played after it was trained, the model names the winner from the full draft 56% of the time, and 64% of the time when it is more than 60% sure. That is measured with [`scripts/build_findings.py`](../scripts/build_findings.py) and recalculated every week. The draft moves win chance by a few points; the game decides the rest.

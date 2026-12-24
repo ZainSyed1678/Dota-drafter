@@ -9,7 +9,7 @@ help:  ## Show this help message
 	@echo ""
 	@echo "Targets:"
 	@echo "  data     Clean raw match dataset and prepare 5v5 records"
-	@echo "  train    Train LightGBM model, shrink matrices, and fit combiner"
+	@echo "  train    Train a sample model on the 1,500 fixture matches"
 	@echo "  eval     Evaluate models with strict time-based splits (no leakage)"
 	@echo "  test     Run pytest test suite on unit, leakage, and API tests"
 	@echo "  lint     Run ruff linter on backend, ml_pipeline, and tests"
@@ -21,7 +21,7 @@ data:  ## Clean and prepare match dataset
 	$(PYTHON) ml_pipeline/prepare_data.py --input tests/fixtures/matches_fixture.csv --output data/clean_matches.csv
 
 train:  ## Train model pipeline with shrinkage and stacking
-	$(PYTHON) ml_pipeline/train.py --input_csv tests/fixtures/matches_fixture.csv --output_dir backend/model --version v2.2.0
+	$(PYTHON) ml_pipeline/train.py --input tests/fixtures/matches_fixture.csv --patch 7.35d --version sample
 
 eval:  ## Evaluate model baselines on temporal splits
 	$(PYTHON) ml_pipeline/evaluate.py --csv tests/fixtures/matches_fixture.csv --reports_dir ml_pipeline/reports

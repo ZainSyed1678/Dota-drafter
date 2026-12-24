@@ -4,6 +4,8 @@
 **Repository:** `Dota-drafter`  
 **Auditor:** Automated Engineering Audit  
 
+> A record of the project as it was on 19 October 2026. It does not describe the current version; see [DOCUMENTATION.md](DOCUMENTATION.md).
+
 ---
 
 ## 1. Repository Structure & Root Script Inventory
