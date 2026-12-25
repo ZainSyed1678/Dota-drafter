@@ -11,6 +11,9 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ADMIN_API_KEY = os.environ.get("ADMIN_API_KEY", "")
 SITE_URL = "https://dota-drafter-rho.vercel.app"
 
+# How often the deployed API checks that Telegram still has its webhook
+WEBHOOK_CHECK_SECONDS = 600
+
 _bot_instance = None
 _lock_socket = None
 
@@ -368,34 +371,55 @@ def acquire_bot_lock() -> bool:
         return False
 
 
+def ensure_webhook(bot, webhook_url: str) -> bool:
+    """Register the webhook if Telegram does not have it. Returns True if it had to be set."""
+    if bot.get_webhook_info().url == webhook_url:
+        return False
+    bot.set_webhook(url=webhook_url, drop_pending_updates=False)
+    print(f"Telegram Bot enabled via Webhook on {webhook_url}")
+    return True
+
+
+def keep_webhook(bot, webhook_url: str):
+    """Keep the webhook registered: anything using the same token elsewhere can remove it."""
+    failures = 0
+    while True:
+        try:
+            ensure_webhook(bot, webhook_url)
+            failures = 0
+            delay = WEBHOOK_CHECK_SECONDS
+        except Exception as e:
+            # Restarts overlap on Render, so Telegram can answer 409/429 for a moment
+            failures += 1
+            delay = min(2 * failures, 60)
+            print(f"Webhook check failed ({type(e).__name__}), retrying in {delay}s")
+        time.sleep(delay)
+
+
 def start_bot_service(token: str):
     """
-    Starts the bot via Webhook if a public URL (like Render) is present,
-    or falls back to controlled polling for local development.
+    With a public URL (Render), keeps the webhook registered and does not return.
+    Without one, does nothing unless BOT_LOCAL_POLLING=1: polling removes the token's
+    webhook, which would silence the live bot. Use a separate test bot's token for it.
     """
-    bot = get_or_create_bot(token)
     public_url = os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("WEBHOOK_URL")
-
     if public_url:
-        webhook_url = f"{public_url.rstrip('/')}/telegram/webhook"
-        # Restarts overlap on Render, so Telegram can answer 409/429 for a moment: retry first
-        for attempt in range(5):
-            try:
-                bot.set_webhook(url=webhook_url, drop_pending_updates=False)
-                print(f"Telegram Bot enabled via Webhook on {webhook_url}")
-                return None
-            except Exception as e:
-                print(f"set_webhook attempt {attempt + 1} failed: {e}")
-                time.sleep(2 * (attempt + 1))
-        print(f"Failed to set webhook on {webhook_url}. Falling back to polling.")
+        keep_webhook(get_or_create_bot(token), f"{public_url.rstrip('/')}/telegram/webhook")
+        return None
 
-    # Local fallback: Polling with lock and 409 conflict backoff
+    if os.environ.get("BOT_LOCAL_POLLING") != "1":
+        print("Telegram bot not started: no public URL, and BOT_LOCAL_POLLING is not 1.")
+        return None
+
+    bot = get_or_create_bot(token)
+
+    # Local polling with lock and 409 conflict backoff
     if not acquire_bot_lock():
         print("Another worker holds the bot lock. Skipping duplicate polling thread.")
         return None
 
     def _polling_runner():
-        print("Telegram Supervisor Bot starting local fallback polling...")
+        print("Telegram Supervisor Bot starting local polling...")
         try:
             bot.remove_webhook()
         except Exception:
@@ -425,7 +449,7 @@ def start_bot_service(token: str):
 
 
 def start_bot_thread(token: str):
-    """Set up the bot without holding up app startup (webhook retries can take a few seconds)."""
+    """Set up the bot without holding up app startup (the webhook check keeps running)."""
     t = threading.Thread(target=start_bot_service, args=(token,), daemon=True)
     t.start()
     return t

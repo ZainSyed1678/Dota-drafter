@@ -79,3 +79,47 @@ def test_deploy_without_key_says_disabled():
     with mock.patch.object(bot_service, "ADMIN_API_KEY", ""):
         out = _run("/deploy")[-1]
     assert "disabled" in out
+
+
+URL = "https://api.example/telegram/webhook"
+
+
+def test_embedded_bot_is_off_in_tests():
+    from app.config import settings
+    assert settings.ENABLE_EMBEDDED_BOT is False
+
+
+def test_local_run_never_touches_the_webhook(monkeypatch):
+    for name in ("RENDER_EXTERNAL_URL", "WEBHOOK_URL", "BOT_LOCAL_POLLING"):
+        monkeypatch.delenv(name, raising=False)
+    with mock.patch.object(bot_service, "get_or_create_bot") as get_bot:
+        assert bot_service.start_bot_service("123:TEST") is None
+    get_bot.assert_not_called()
+
+
+def test_missing_webhook_is_restored():
+    bot = mock.Mock()
+    bot.get_webhook_info.return_value.url = ""
+    assert bot_service.ensure_webhook(bot, URL) is True
+    bot.set_webhook.assert_called_once_with(url=URL, drop_pending_updates=False)
+
+
+def test_present_webhook_is_left_alone():
+    bot = mock.Mock()
+    bot.get_webhook_info.return_value.url = URL
+    assert bot_service.ensure_webhook(bot, URL) is False
+    bot.set_webhook.assert_not_called()
+
+
+def test_webhook_check_survives_errors_and_repeats():
+    class Stop(Exception):
+        pass
+
+    bot = mock.Mock()
+    bot.get_webhook_info.side_effect = [RuntimeError("429"), mock.Mock(url=""), mock.Mock(url=URL)]
+    with mock.patch.object(bot_service.time, "sleep", side_effect=[None, None, Stop]) as sleep:
+        with pytest.raises(Stop):
+            bot_service.keep_webhook(bot, URL)
+    bot.set_webhook.assert_called_once()
+    every = bot_service.WEBHOOK_CHECK_SECONDS
+    assert [c.args[0] for c in sleep.call_args_list] == [2, every, every]

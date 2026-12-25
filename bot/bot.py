@@ -20,6 +20,11 @@ if not TELEGRAM_TOKEN:
     print("No TELEGRAM_TOKEN found! Bot cannot start.")
     exit(1)
 
+if os.environ.get("BOT_LOCAL_POLLING") != "1":
+    print("Not started: polling removes this token's webhook, which silences the live bot.")
+    print("Use a separate test bot's token and set BOT_LOCAL_POLLING=1.")
+    exit(1)
+
 bot = telebot.TeleBot(TELEGRAM_TOKEN)
 
 # Initialize Qdrant and Embedding model once

@@ -75,13 +75,16 @@ Only the default model, `v2026.12.07`, is kept in git.
 | `MODEL_VERSION` | Model to load, as above |
 | `DATABASE_URL` | PostgreSQL, for statistics, collection and training |
 | `ADMIN_API_KEY` | Allows `/model/reload` |
-| `TELEGRAM_TOKEN` | Starts the Telegram bot |
+| `TELEGRAM_TOKEN` | Starts the Telegram bot when the API has a public URL (as on Render) |
+| `BOT_LOCAL_POLLING` | Set to `1` in the shell to run the bot on your own machine. Use a separate test bot's token: polling removes the token's webhook, which silences the live bot |
 | `CORS_ORIGINS`, `CACHE_SIZE`, `RATE_LIMIT_PER_MINUTE` | API behaviour; defaults are in `app/config.py` |
 | `OPENDOTA_API_KEY` | Optional, for collection |
 
 ### Telegram bot
 
 `/matches`, `/model`, `/stats`, `/health`, `/suggest <heroes>` and `/deploy` (reloads the model; needs `ADMIN_API_KEY`).
+
+Telegram delivers messages to `/telegram/webhook`. The API checks every 10 minutes that the webhook is still registered and restores it if not.
 
 ## 4. Data and training
 

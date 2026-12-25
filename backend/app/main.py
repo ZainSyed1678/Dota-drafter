@@ -188,7 +188,7 @@ def startup_event():
         try:
             from bot_service import start_bot_thread
             start_bot_thread(token)
-            log.info("Telegram supervisor bot started in background")
+            log.info("Telegram bot setup running in background")
         except Exception as e:
             log.warning(f"Could not start Telegram bot: {e}")
 
