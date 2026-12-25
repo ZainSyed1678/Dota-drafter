@@ -82,7 +82,10 @@ Only the default model, `v2026.12.07`, is kept in git.
 
 ### Telegram bot
 
-`/matches`, `/model`, `/stats`, `/health`, `/suggest <heroes>` and `/deploy` (reloads the model; needs `ADMIN_API_KEY`).
+- `/suggest pudge, lina`: the five best picks against those heroes, with reasons. Initials, common short names and starts of names work.
+- `/status`: the live model, its accuracy, matches collected and the last retrain. Accuracy and counts come from the published `findings.json`, the retrain result from GitHub, so no database is needed. `/stats`, `/health`, `/model` and `/matches` show the same.
+
+Any other message gets the help text.
 
 Telegram delivers messages to `/telegram/webhook`. The API checks every 10 minutes that the webhook is still registered and restores it if not.
 
